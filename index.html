@@ -53,6 +53,11 @@ label.f span.no{font-weight:400;opacity:.7}
 input,select,textarea{font:inherit;font-size:17px;color:var(--ink);border:1px solid #c3ccd5;border-radius:9px;padding:9px 10px;background:#fff;width:100%;min-height:44px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
 input[readonly]{background:#f3f5f7;color:#3b4652}
+input:not([type=checkbox]):not([type=radio]){height:44px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;line-height:24px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+label.f{justify-content:flex-end}
+.fcwrap{overflow-x:auto}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
 textarea{min-height:70px;resize:vertical}
 .muted{color:var(--mut)}.small{font-size:13px}
 .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
@@ -133,7 +138,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const has = v => v !== '' && v != null && isFinite(parseFloat(v));
 const r2 = v => Math.round(v * 100) / 100;
-const fH = v => (Math.round(num(v) * 10) / 10).toFixed(1);
+const fH = v => { const n = Math.round(num(v) * 100) / 100; return Math.abs(n * 10 - Math.round(n * 10)) < 1e-6 ? n.toFixed(1) : n.toFixed(2); };   // 1 decimal, 2 when needed
+const fH2 = v => (Math.round(num(v) * 100) / 100).toFixed(2);   // flight time: always 2 decimals
 const fC = v => { const n = r2(num(v)); return Number.isInteger(n) ? String(n) : n.toFixed(2); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -310,13 +316,45 @@ function render() {
   ({ ac: renderAircraft, log: renderLog, fc: renderForecast, out: renderOutbox })[S.tab]();
 }
 
+/* ---------- forgot password: a code by e-mail to the pilot, or a request to the office ---------- */
+async function fnPublic(action, body = {}) {
+  const r = await fetch(API('/functions/v1/' + CFG.fn), { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action }, body)) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ('Boreal MX ' + r.status)); return j; }
+function forgotPw(id0) {
+  if (DEMO) return toast('Not available in demo mode', true);
+  modal(`<h2 style="margin-top:0">Forgot password</h2><p class="small muted">Enter your pilot ID. If the office has your e-mail address, a reset code is e-mailed to you; otherwise your request goes to the office and they give you a new password. Needs a connection.</p>
+    <div class="grid">${fld('Pilot ID', 'fid', id0, { ph: 'pevans' })}</div>
+    <div class="bar" style="margin-top:14px"><button class="btn" data-x>Cancel</button><div class="sp"></div><button class="btn" data-have>I have a code</button><button class="btn pri" data-go>Send</button></div>`, (b, close) => {
+    $('[data-x]', b).onclick = close;
+    const id = () => $('[data-k=fid]', b).value.trim().toLowerCase();
+    $('[data-have]', b).onclick = () => { if (!id()) return toast('Enter your pilot ID', true); close(); resetPw(id()); };
+    $('[data-go]', b).onclick = async () => { if (!id()) return toast('Enter your pilot ID', true); if (!navigator.onLine) return toast('No connection — try again when the iPad is online', true);
+      const btn = $('[data-go]', b); btn.disabled = true;
+      try { const r = await fnPublic('forgot', { pilotId: id() }); close();
+        if (r.mode === 'pilot') { toast(r.again ? 'A code was already sent — check your e-mail' : 'A reset code was e-mailed to you'); resetPw(id()); }
+        else modal(`<h2 style="margin-top:0">Request sent</h2><p>Your request was sent to the office. They will set a new password and give it to you.</p><div class="bar"><div class="sp"></div><button class="btn pri" data-x>OK</button></div>`, (b2, c2) => { $('[data-x]', b2).onclick = c2; });
+      } catch (e) { btn.disabled = false; toast(e.message, true); } };
+  });
+}
+function resetPw(id) {
+  modal(`<h2 style="margin-top:0">New password — ${esc(id)}</h2><p class="small muted">Enter the 6-digit code from the e-mail (valid 30 minutes) and your new password.</p>
+    <div class="grid">${fld('Code', 'rc', '', { inputmode: 'numeric', ph: '123456', max: 6 })}${fld('New password (6+ characters)', 'p1', '', { type: 'password' })}${fld('New password again', 'p2', '', { type: 'password' })}</div>
+    <div class="bar" style="margin-top:14px"><button class="btn" data-x>Cancel</button><div class="sp"></div><button class="btn pri" data-go>Change password</button></div>`, (b, close) => {
+    $('[data-x]', b).onclick = close; const v = k => $(`[data-k="${k}"]`, b).value;
+    $('[data-go]', b).onclick = async () => { if (v('p1').length < 6) return toast('New password: 6+ characters', true); if (v('p1') !== v('p2')) return toast('The two passwords are not the same', true);
+      try { await fnPublic('reset', { pilotId: id, code: v('rc'), password: v('p1') }); close(); toast('Password changed — sign in with the new password'); const f = $('[data-k=id]'); if (f) f.value = id; }
+      catch (e) { toast(e.message, true); } };
+  });
+}
+
 function renderLogin() {
   $('#tabs').innerHTML = ''; $('#who').innerHTML = '';
   $('#main').innerHTML = `<div class="card login"><h1>Pilot sign-in</h1>
     ${DEMO ? `<div class="warnbox" style="margin-bottom:12px"><b>Demo mode</b> — sample aircraft, nothing is sent to Boreal MX yet. Try ID <b>pevans</b> or <b>tmcelroy</b>, password <b>${DEMO_PW}</b>.</div>` : ''}
     <div class="grid">${fld('Pilot ID', 'id', '', { ph: 'pevans' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
     <div class="small muted" style="margin-top:8px">Your ID and password are set up by the office. The first sign-in on an iPad needs a connection.${!DEMO && !(S.feed.aircraft || []).length ? ' The aircraft list comes from Boreal MX at the first sign-in.' : ''}</div>
-    <div class="bar" style="margin-top:14px"><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div></div>`;
+    <div class="bar" style="margin-top:14px"><button class="btn" id="forgot">Forgot password?</button><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div></div>`;
+  $('#forgot').onclick = () => forgotPw($('[data-k=id]').value.trim());
   const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);
     try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence }; setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'log'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
   $('#go').onclick = go; $('[data-k=pw]').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -341,18 +379,18 @@ function pageTable(pg, ac) {
   const nm = (p, k) => { const e = E.find(x => x.pos === p) || E[0]; return k === 'ng' ? e.ngName : e.npName; };
   const ngH = (E[0] || {}).ngName || 'NG', npH = (E[0] || {}).npName || 'NP';
   const rowspan = twin ? ` rowspan="${P.length}"` : '';
-  const head = `<tr><th rowspan="2">DATE</th><th rowspan="2">DEPARTURE /<br>DESTINATION</th><th rowspan="2">CREW</th><th rowspan="2">UP<br>TIME</th><th rowspan="2">DOWN<br>TIME</th><th rowspan="2">FLIGHT<br>TIME</th><th rowspan="2">AIR<br>TIME</th><th rowspan="2">TOTAL AIR TIME<br>SINCE MFR</th>${twin ? '<th rowspan="2">ENG</th>' : ''}<th>${ngH}</th><th>${ngH}</th><th>${npH}</th><th>${npH}</th><th colspan="2">LANDINGS</th><th colspan="2">SLINGS</th><th rowspan="2">W&amp;B</th><th rowspan="2">CRD</th><th rowspan="2">SIGNATURE /<br>LICENCE</th><th rowspan="2" class="stc"></th></tr>
+  const head = `<tr><th rowspan="2">DATE</th><th rowspan="2">DEPARTURE /<br>DESTINATION</th><th rowspan="2">CREW</th><th rowspan="2">UP<br>TIME</th><th rowspan="2">DOWN<br>TIME</th><th rowspan="2">FLIGHT<br>TIME</th><th rowspan="2">AIR<br>TIME</th><th rowspan="2">TOTAL AIR TIME<br>SINCE MFR</th>${twin ? '<th rowspan="2">ENG</th>' : ''}<th>${ngH}</th><th>${ngH}</th><th>${npH}</th><th>${npH}</th><th colspan="2">LANDINGS</th><th colspan="2">SLINGS</th><th rowspan="2">W&amp;B<br>REF. #</th>${ac.crd ? '<th rowspan="2">CRD</th>' : ''}<th rowspan="2">SIGNATURE /<br>LICENCE</th><th rowspan="2" class="stc"></th></tr>
     <tr><th>FOR THE DAY</th><th>CYCLES TOTAL</th><th>FOR THE DAY</th><th>CYCLES TOTAL</th><th>DAY</th><th>TOTAL</th><th>DAY</th><th>TOTAL</th></tr>`;
   const bf = pg.bf;
   const bfRows = P.map((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {};
-    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="7"${rowspan} style="text-align:right">TOTAL BROUGHT FORWARD →</td><td${rowspan}>${fH(bf.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td></td><td>${fC(e.ng)}</td><td></td><td>${fC(e.np)}</td>${i ? '' : `<td${rowspan}></td><td${rowspan}>${fC(bf.land)}</td><td${rowspan}></td><td${rowspan}>${fC(bf.sling)}</td><td colspan="4"${rowspan}></td>`}</tr>`; }).join('');
+    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="7"${rowspan} style="text-align:right">TOTAL BROUGHT FORWARD →</td><td${rowspan}>${fH(bf.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td></td><td>${fC(e.ng)}</td><td></td><td>${fC(e.np)}</td>${i ? '' : `<td${rowspan}></td><td${rowspan}>${fC(bf.land)}</td><td${rowspan}></td><td${rowspan}>${fC(bf.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
   const lines = pg.lines.map((L, n) => { const a = after[n], st = lineStatus(L);
     return P.map((p, i) => { const k = p || 1, d = L.e[k] || {};
-      return `<tr class="pick ${i ? 'sub' : ''}" data-line="${L.id}">${i ? '' : `<td${rowspan}>${esc(fD(L.date))}</td><td class="l"${rowspan}>${esc(L.from)}${L.to ? ' – ' + esc(L.to) : ''}</td><td class="l"${rowspan}>${esc(L.crew)}</td><td${rowspan}>${esc(L.up)}</td><td${rowspan}>${esc(L.down)}</td><td${rowspan}>${has(L.flight) ? fH(L.flight) : ''}</td><td${rowspan}>${has(L.air) ? fH(L.air) : ''}</td><td${rowspan}><b>${fH(a.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${has(d.ng) ? fC(d.ng) : ''}</td><td>${fC(a.e[k].ng)}</td><td>${has(d.np) ? fC(d.np) : ''}</td><td>${fC(a.e[k].np)}</td>${i ? '' : `<td${rowspan}>${has(L.land) ? fC(L.land) : ''}</td><td${rowspan}>${fC(a.land)}</td><td${rowspan}>${has(L.sling) ? fC(L.sling) : ''}</td><td${rowspan}>${fC(a.sling)}</td><td${rowspan}>${esc(L.wb)}</td><td${rowspan}>${esc(L.crd)}</td><td${rowspan}>${L.sig ? `<span class="small">${sigTxt(L.sig)}<br>${sigWhen(L.sig)}</span>` : ''}</td><td class="stc"${rowspan}><span class="tag ${st}">${ST_TXT[st].split(' —')[0]}</span></td>`}</tr>`; }).join(''); }).join('');
+      return `<tr class="pick ${i ? 'sub' : ''}" data-line="${L.id}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(L.date))}</td><td class="l"${rowspan}>${esc(L.from)}${L.to ? ' – ' + esc(L.to) : ''}</td><td class="l"${rowspan}>${esc(L.crew)}</td><td${rowspan}>${esc(L.up)}</td><td${rowspan}>${esc(L.down)}</td><td${rowspan}>${has(L.flight) ? fH2(L.flight) : ''}</td><td${rowspan}>${has(L.air) ? fH(L.air) : ''}</td><td${rowspan}><b>${fH(a.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${has(d.ng) ? fC(d.ng) : ''}</td><td>${fC(a.e[k].ng)}</td><td>${has(d.np) ? fC(d.np) : ''}</td><td>${fC(a.e[k].np)}</td>${i ? '' : `<td${rowspan}>${has(L.land) ? fC(L.land) : ''}</td><td${rowspan}>${fC(a.land)}</td><td${rowspan}>${has(L.sling) ? fC(L.sling) : ''}</td><td${rowspan}>${fC(a.sling)}</td><td${rowspan}>${esc(L.wb)}</td>${ac.crd ? `<td${rowspan}>${esc(L.crd)}</td>` : ''}<td${rowspan}>${L.sig ? `<span class="small">${sigTxt(L.sig)}<br>${sigWhen(L.sig)}</span>` : ''}</td><td class="stc"${rowspan}><span class="tag ${st}">${ST_TXT[st].split(' —')[0]}</span></td>`}</tr>`; }).join(''); }).join('');
   const end = after.length ? after[after.length - 1] : pg.bf;
   const tf = P.map((p, i) => { const k = p || 1;
-    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="5"${rowspan} style="text-align:right">PAGE TOTAL / TRANSFER TO THE FOLLOWING PAGE →</td><td${rowspan}>${fH(sum.flight)}</td><td${rowspan}>${fH(sum.air)}</td><td${rowspan}>${fH(end.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${fC((sum.e[k] || {}).ng)}</td><td>${fC(((end.e || {})[k] || {}).ng)}</td><td>${fC((sum.e[k] || {}).np)}</td><td>${fC(((end.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}>${fC(sum.land)}</td><td${rowspan}>${fC(end.land)}</td><td${rowspan}>${fC(sum.sling)}</td><td${rowspan}>${fC(end.sling)}</td><td colspan="4"${rowspan}></td>`}</tr>`; }).join('');
-  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${bfRows}${lines || `<tr><td colspan="${twin ? 21 : 20}" class="muted" style="padding:14px">No line on this page yet — tap “＋ New line”.</td></tr>`}${tf}</tbody></table></div>`;
+    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="5"${rowspan} style="text-align:right">PAGE TOTAL / TRANSFER TO THE FOLLOWING PAGE →</td><td${rowspan}>${fH2(sum.flight)}</td><td${rowspan}>${fH(sum.air)}</td><td${rowspan}>${fH(end.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${fC((sum.e[k] || {}).ng)}</td><td>${fC(((end.e || {})[k] || {}).ng)}</td><td>${fC((sum.e[k] || {}).np)}</td><td>${fC(((end.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}>${fC(sum.land)}</td><td${rowspan}>${fC(end.land)}</td><td${rowspan}>${fC(sum.sling)}</td><td${rowspan}>${fC(end.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
+  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${bfRows}${lines || `<tr><td colspan="${(twin ? 21 : 20) - (ac.crd ? 0 : 1)}" class="muted" style="padding:14px">No line on this page yet — tap “＋ New line”.</td></tr>`}${tf}</tbody></table></div>`;
 }
 
 function renderLog() {
@@ -392,6 +430,8 @@ function locList() { const ops = S.feed.locations || [], seen = new Set(ops.map(
 function locRemember(...cs) { const mine = LS.get('locs', []); cs.forEach(c => { c = String(c || '').trim().toUpperCase(); if (c && !locFind(c) && !mine.includes(c)) mine.unshift(c); }); LS.set('locs', mine.slice(0, 40)); }
 
 /* ---------- a log line (one day / one flight sequence) ---------- */
+const fmtHM = s => { const t = String(s || '').trim(); if (!t) return ''; const m = hhmm(t); return m == null ? t : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const flightOf = (up, dn) => { const u = hhmm(up), d = hhmm(dn); if (u == null || d == null) return ''; let m = d - u; if (m < 0) m += 1440; return fH2(m / 60); };   // 10:00 → 10:24 = 0.40
 const hhmm = s => { const m = String(s || '').replace(/\D/g, ''); if (m.length < 3) return null; const h = +m.slice(0, m.length - 2), mi = +m.slice(-2); return h < 24 && mi < 60 ? h * 60 + mi : null; };
 function lineForm(ac, pg, L0) {
   const twin = isTwin(ac), P = engPositions(ac), locked = L0 && L0.sentAt && !L0.returned;
@@ -412,16 +452,20 @@ function lineForm(ac, pg, L0) {
     <datalist id="dlloc">${locList().map(l => `<option value="${esc(l.code)}">${esc(l.name)}${l.kind ? ' · ' + esc(l.kind) : ''}</option>`).join('')}</datalist>
     <div class="grid" style="margin-top:10px">${fld('Crew', 'crew', L.crew, { ro: locked })}</div>
     <h3 style="margin-top:14px">Record of time</h3>
-    <div class="grid g4">${fld('Up time', 'up', L.up, { inputmode: 'numeric', ph: '0930', max: 5, ro: locked })}${fld('Down time', 'down', L.down, { inputmode: 'numeric', ph: '1715', max: 5, ro: locked })}${nfld('Flight time', 'flight', L.flight, { ph: '0.0', ro: locked })}${nfld('Air time', 'air', L.air, { ph: '0.0', ro: locked })}</div>
+    <div class="grid g4">${fld('Up time (HH:MM)', 'up', fmtHM(L.up), { inputmode: 'numeric', ph: '10:00', ro: locked })}${fld('Down time (HH:MM)', 'down', fmtHM(L.down), { inputmode: 'numeric', ph: '10:24', ro: locked })}${fld('Flight time (auto)', 'flight', has(L.flight) ? fH2(L.flight) : '', { ph: '0.00', ro: true })}${nfld('Air time', 'air', L.air, { ph: '0.0', ro: locked })}</div>
     <div class="tot" id="ttafTot" style="font-size:14px;margin-top:6px"></div>
     <h3 style="margin-top:14px">Cycles${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
     <div class="grid ${twin ? 'g2' : ''}">${P.map(engBox).join('')}</div>
-    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}${fld('W&amp;B', 'wb', L.wb, { ro: locked })}${fld('CRD', 'crd', L.crd, { ro: locked })}</div>
+    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
     <div id="lwarn" style="margin-top:10px"></div>
     <div class="bar" style="margin-top:16px">${L0 && !L0.sentAt && idx === pg.lines.length - 1 ? '<button class="btn danger" data-del>Delete line</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✍ Sign line</button>`}</div>`, (b, close) => {
     const v = k => ($(`[data-k="${k}"]`, b) || {}).value;
+    const tm = k => { const el = $(`[data-k="${k}"]`, b); if (!el || el.readOnly) return; el.addEventListener('input', () => { const d = el.value.replace(/\D/g, ''); if (/^\d{4}$/.test(el.value)) el.value = d.slice(0, 2) + ':' + d.slice(2); });
+      el.addEventListener('blur', () => { el.value = fmtHM(el.value); upd(); }); };
+    tm('up'); tm('down');
     const upd = () => {
+      if (!locked) $('[data-k=flight]', b).value = flightOf(v('up'), v('down'));
       $('#ttafTot', b).innerHTML = `Total air time since manufacture: ${fH(before.ttaf)} + ${fH(num(v('air')))} = <b>${fH(num(before.ttaf) + num(v('air')))}</b>`;
       for (const p of P) { const k = p || 1, bb = (before.e || {})[k] || {};
         $(`[data-tot="ng${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.ng) + num(v('ng' + k)))}</b>`; $(`[data-tot="np${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.np) + num(v('np' + k)))}</b>`; }
@@ -429,21 +473,21 @@ function lineForm(ac, pg, L0) {
       ['from', 'to'].forEach(k => { const c = v(k).trim(), l = locFind(c); $(`[data-loc="${k}"]`, b).innerHTML = !c ? '' : l ? esc(l.name) : '<span style="color:var(--warn)">Not on the Operations list — sent as typed</span>'; });
       const w = []; const u = hhmm(v('up')), dn = hhmm(v('down'));
       if (has(v('flight')) && has(v('air')) && num(v('air')) > num(v('flight'))) w.push('Air time is more than the flight time.');
-      if (u != null && dn != null && dn > u && has(v('flight')) && num(v('flight')) > (dn - u) / 60 + 0.05) w.push('Flight time is more than the time between up and down.');
+      if ((v('up').trim() && u == null) || (v('down').trim() && dn == null)) w.push('Times are HH:MM — e.g. 10:45 or 08:25.');
       if (num(v('air')) > 0 && !has(v('land'))) w.push('No landings entered.');
       for (const p of P) { const k = p || 1; if (num(v('air')) > 0 && !has(v('ng' + k))) w.push(`No ${twin ? `#${k} ` : ''}NG cycles entered.`); }
       $('#lwarn', b).innerHTML = w.length ? `<div class="warnbox">⚠ ${w.join('<br>⚠ ')}</div>` : '';
     };
     b.addEventListener('input', upd); upd();
-    const read = () => { const r = Object.assign(L, { date: v('date'), from: v('from').trim().toUpperCase(), to: v('to').trim().toUpperCase(), crew: v('crew').trim(), up: v('up').trim(), down: v('down').trim(), flight: v('flight').trim(), air: v('air').trim(), land: v('land').trim(), sling: v('sling').trim(), wb: v('wb').trim(), crd: v('crd').trim(), e: {} });
+    const read = () => { const r = Object.assign(L, { date: v('date'), from: v('from').trim().toUpperCase(), to: v('to').trim().toUpperCase(), crew: v('crew').trim(), up: fmtHM(v('up')), down: fmtHM(v('down')), flight: flightOf(v('up'), v('down')), air: v('air').trim(), land: v('land').trim(), sling: v('sling').trim(), wb: v('wb').trim(), crd: ac.crd ? (v('crd') || '').trim() : '', e: {} });
       for (const p of P) { const k = p || 1; r.e[k] = { ng: v('ng' + k).trim(), np: v('np' + k).trim() }; } return r; };
-    const check = r => { if (!r.date) return 'Enter the date'; if (r.date > today()) return "The date can't be in the future"; if (!has(r.air)) return 'Enter the air time'; if (num(r.air) < 0 || num(r.air) > 24) return 'Air time must be between 0 and 24'; if (has(r.flight) && num(r.flight) < num(r.air)) return 'Flight time is less than the air time';
+    const check = r => { if (!r.date) return 'Enter the date'; if ((r.up && hhmm(r.up) == null) || (r.down && hhmm(r.down) == null)) return 'Up and down times are HH:MM — e.g. 10:45'; if (r.date > today()) return "The date can't be in the future"; if (!has(r.air)) return 'Enter the air time'; if (num(r.air) < 0 || num(r.air) > 24) return 'Air time must be between 0 and 24'; if (has(r.flight) && num(r.flight) < num(r.air)) return 'Flight time is less than the air time';
       if ([r.land, r.sling, ...Object.values(r.e).flatMap(x => [x.ng, x.np])].some(x => has(x) && num(x) < 0)) return 'Cycles cannot be negative'; return null; };
     const store = r => { locRemember(r.from, r.to); if (L0) { delete r.returned; pg.lines[idx] = r; } else pg.lines.push(r); save(); };
     $('[data-x]', b).onclick = close;
     $('[data-sv]', b) && ($('[data-sv]', b).onclick = () => { const r = read(); delete r.sig; store(r); close(); render(); toast('Draft saved on this iPad'); });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => { const r = read(), e = check(r); if (e) return toast(e, true);
-      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { r.sig = sig; delete r.sentAt; store(r); close(); render(); toast('Line signed — it will be sent to the office'); trySend(); }); });
+      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { r.sig = sig; delete r.sentAt; store(r); close(); S.fcNote = { at: Date.now(), acId: ac.id }; S.tab = 'fc'; render(); scrollTo(0, 0); trySend(); }); });
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this line?', 'Delete')) { pg.lines.splice(idx, 1); save(); close(); render(); } });
   });
 }
@@ -511,13 +555,22 @@ function printPage(pg, ac) {
 
 /* ---------- forecast (read-only, from Boreal MX) ---------- */
 function renderForecast() {
-  const ac = acOf(S.acId), pg = curPage(ac), tt = runTotals(pg, ac).end.ttaf;
-  const rows = (ac.forecast || []).map(f => ({ ...f, rem: has(f.dueH) ? num(f.dueH) - tt : null, days: f.dueD ? Math.round((new Date(f.dueD) - new Date(today())) / 864e5) : null }))
-    .map(f => ({ ...f, st: (f.rem != null && f.rem <= 0) || (f.days != null && f.days < 0) ? 'over' : (f.rem != null && f.rem <= 10) || (f.days != null && f.days <= 14) ? 'warn' : 'ok' }))
-    .sort((a, b) => (a.rem ?? 1e9) - (b.rem ?? 1e9));
-  $('#main').innerHTML = `<h1>Forecast — ${esc(ac.reg)}</h1><div class="card"><div class="small muted" style="margin-bottom:8px">${(() => { const pend = pg.lines.filter(L => !L.posted).length; return pend ? `<b style="color:var(--warn)">Provisional</b> — includes ${pend} line(s) not yet posted by maintenance. Remaining hours use TTAF <b>${fH(tt)}</b> h; the recorded TTAF in Boreal MX stays <b>${fH(ac.postedTtaf != null ? ac.postedTtaf : pg.bf.ttaf)}</b> h until the office reviews and posts the lines.` : `Recorded TTAF in Boreal MX: <b>${fH(tt)}</b> h — everything is posted.`; })()} Read only — from Boreal MX, ${new Date(S.feed.at).toLocaleString()}.</div>
-    <table class="fc"><thead><tr><th>Item</th><th>Ref</th><th class="r">Due at (h)</th><th class="r">Remaining (h)</th><th>Due date</th><th class="r">Days</th></tr></thead><tbody>
-    ${rows.map(f => `<tr><td class="${f.st !== 'ok' ? 'st-' + f.st : ''}">${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}</td><td>${esc(f.ref)}</td><td class="r">${has(f.dueH) ? fH(f.dueH) : ''}</td><td class="r ${f.st !== 'ok' && f.rem != null ? 'st-' + f.st : ''}">${f.rem != null ? fH(f.rem) : ''}</td><td>${esc(fD(f.dueD))}</td><td class="r">${f.days ?? ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing on the forecast.</td></tr>'}</tbody></table></div>`;
+  const ac = acOf(S.acId), pg = curPage(ac), end = runTotals(pg, ac).end, tt = end.ttaf;
+  const curC = k => k === 'land' ? end.land : k === 'sling' ? end.sling : /^e\d(ng|np)$/.test(k || '') ? num(((end.e || {})[k[1]] || {})[k.slice(2)]) : null;
+  const W = { ok: 0, warn: 1, over: 2 };
+  const rows = (ac.forecast || []).map(f => { const rem = has(f.dueH) ? num(f.dueH) - tt : null, days = f.dueD ? Math.round((new Date(f.dueD) - new Date(today())) / 864e5) : null;
+      const cc = has(f.dueC) ? curC(f.cKey) : null, remC = has(f.dueC) ? (cc != null ? num(f.dueC) - cc : (has(f.remC) ? num(f.remC) : null)) : null;
+      const loc = (rem != null && rem <= 0) || (days != null && days < 0) || (remC != null && remC <= 0) ? 'over' : (rem != null && rem <= 10) || (days != null && days <= 14) ? 'warn' : 'ok';
+      return { ...f, rem, days, remC, st: W[loc] >= W[f.st || 'ok'] ? loc : f.st }; })
+    .sort((a, b) => (!!b.pilot - !!a.pilot) || ((a.rem ?? 1e9) - (b.rem ?? 1e9)) || ((a.days ?? 1e9) - (b.days ?? 1e9)));
+  const note = S.fcNote && S.fcNote.acId === ac.id && Date.now() - S.fcNote.at < 10 * 60000 ? S.fcNote : null; S.fcNote = null;
+  const sent = note ? pg.lines.filter(L => L.sig).slice(-1)[0] : null;
+  const cls = st => st !== 'ok' ? 'st-' + st : '';
+  $('#main').innerHTML = `${note ? `<div class="okbox" style="margin-bottom:10px;font-size:15px">✓ <b>Line signed${sent && sent.sentAt ? ' and sent to the office' : ''}.</b> ${sent && sent.sentAt ? '' : navigator.onLine ? 'It is being sent to the office now.' : 'No connection — it goes to the office as soon as the iPad is back online.'} Here is the forecast for <b>${esc(ac.reg)}</b> with this flight included. <button class="btn sm" id="fcBack" style="margin-left:8px">Back to the page</button></div>` : ''}
+    <h1>Forecast — ${esc(ac.reg)}</h1><div class="card"><div class="small muted" style="margin-bottom:8px">${(() => { const pend = pg.lines.filter(L => !L.posted).length; return pend ? `<b style="color:var(--warn)">Provisional</b> — includes ${pend} line(s) not yet posted by maintenance. Remaining hours and cycles use TTAF <b>${fH(tt)}</b> h; the recorded TTAF in Boreal MX stays <b>${fH(ac.postedTtaf != null ? ac.postedTtaf : pg.bf.ttaf)}</b> h until the office reviews and posts the lines.` : `Recorded TTAF in Boreal MX: <b>${fH(tt)}</b> h — everything is posted.`; })()} Read only — from Boreal MX, ${new Date(S.feed.at).toLocaleString()}.</div>
+    <div class="fcwrap"><table class="fc"><thead><tr><th>Item</th><th>Ref</th><th class="r">Due at (h)</th><th class="r">Remaining (h)</th><th>Due date</th><th class="r">Days</th><th class="r">Due at (cycles)</th><th class="r">Remaining (cycles)</th></tr></thead><tbody>
+    ${rows.map(f => `<tr><td class="${cls(f.st)}">${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}${f.pilot ? '<span class="why p">PILOT</span>' : f.why ? `<span class="why">${esc(f.why)}</span>` : ''}</td><td>${esc(f.ref)}</td><td class="r">${has(f.dueH) ? fH(f.dueH) : ''}</td><td class="r ${f.rem != null ? cls(f.st) : ''}">${f.rem != null ? fH(f.rem) : ''}</td><td>${esc(fD(f.dueD))}</td><td class="r">${f.days ?? ''}</td><td class="r">${has(f.dueC) ? fC(f.dueC) + (f.cName ? ` <span class="small muted">${esc(f.cName)}</span>` : '') : ''}</td><td class="r">${f.remC != null ? fC(f.remC) : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing on the forecast.</td></tr>'}</tbody></table></div></div>`;
+  $('#fcBack') && ($('#fcBack').onclick = () => { S.tab = 'log'; render(); });
 }
 
 /* ---------- send to Boreal MX ---------- */
