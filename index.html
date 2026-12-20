@@ -58,7 +58,7 @@ input:not([type=checkbox]):not([type=radio]){height:44px}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;line-height:24px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 label.f{justify-content:flex-end}
-.fcwrap{overflow-x:auto}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
+.fcwrap{overflow-x:auto}table.fct{table-layout:fixed;min-width:640px}table.fct td.r,table.fct th.r{white-space:nowrap;font-variant-numeric:tabular-nums}table.fct tr.sec th{background:#152740;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:13px;letter-spacing:.3px;padding:7px 8px;text-align:left}table.fct tr.sec th.r{text-align:right}table.fct td{vertical-align:top}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
 textarea{min-height:70px;resize:vertical}
 .muted{color:var(--mut)}.small{font-size:13px}
 .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
@@ -107,6 +107,7 @@ table.fc td.r,table.fc th.r{text-align:right}
 <header>
   <div class="brand">PHOENIX HELI-FLIGHT<small>Journey Log</small></div>
   <div class="sp"></div>
+  <button class="pill" id="undo" title="Undo the last thing you did on this iPad" style="cursor:pointer;border:0;font:inherit;display:none">↶ Undo</button>
   <button class="pill" id="rfr" title="Get the latest from Boreal MX and send what is waiting" style="cursor:pointer;border:0;font:inherit">↻ Refresh</button>
   <span class="pill" id="net"><i></i><span>…</span></span>
   <span class="pill" id="who" style="cursor:pointer"></span>
@@ -310,7 +311,7 @@ function signBox(title, cb) {
 /* ---------- screens ---------- */
 function render() {
   if (!S.pilot || !S.pilot.id) return renderLogin();
-  $('#who').innerHTML = `👤 ${esc(S.pilot.name)}`;
+  $('#who').innerHTML = `👤 ${esc(S.pilot.name)}`; undoBtn();
   $('#who').onclick = async () => { if (await confirmBox('Sign out of the Journey Log on this iPad? Unsent entries stay on the iPad and are sent at the next sign-in.', 'Sign out')) { S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); render(); } };
   if (S.acId && !acOf(S.acId)) S.acId = null;
   const ac = S.acId && acOf(S.acId);
@@ -354,7 +355,7 @@ function resetPw(id) {
 }
 
 function renderLogin() {
-  $('#tabs').innerHTML = ''; $('#who').innerHTML = '';
+  $('#tabs').innerHTML = ''; $('#who').innerHTML = ''; undoBtn();
   $('#main').innerHTML = `<div class="card login"><h1>Pilot sign-in</h1>
     ${DEMO ? `<div class="warnbox" style="margin-bottom:12px"><b>Demo mode</b> — sample aircraft, nothing is sent to Boreal MX yet. Try ID <b>pevans</b> or <b>tmcelroy</b>, password <b>${DEMO_PW}</b>.</div>` : ''}
     <div class="grid">${fld('Pilot ID', 'id', '', { ph: 'pevans' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
@@ -422,7 +423,7 @@ function renderLog() {
   $('#gofc').onclick = () => { S.tab = 'fc'; render(); scrollTo(0, 0); };
   $$('[data-old]').forEach(b => b.onclick = () => printPage(S.pages[b.dataset.old], ac));
   $('#ndf').onclick = () => defectForm(ac, pg);
-  $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { pg.closed = nowIso(); save(); render(); } });
+  $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { snap(`Close page ${pg.no}`); pg.closed = nowIso(); save(); render(); } });
   $$('[data-line]').forEach(r => r.onclick = () => lineForm(ac, pg, pg.lines.find(L => L.id === r.dataset.line)));
   $$('[data-def]').forEach(r => r.onclick = () => defectForm(ac, pg, pg.defects.find(d => d.id === r.dataset.def)));
   $$('[data-pw]').forEach(r => r.onclick = () => powerForm(ac, pg, pg.power.find(d => d.id === r.dataset.pw)));
@@ -492,10 +493,10 @@ function lineForm(ac, pg, L0) {
       if ([r.land, r.sling, ...Object.values(r.e).flatMap(x => [x.ng, x.np])].some(x => has(x) && num(x) < 0)) return 'Cycles cannot be negative'; return null; };
     const store = r => { locRemember(r.from, r.to); if (L0) { delete r.returned; pg.lines[idx] = r; } else pg.lines.push(r); save(); };
     $('[data-x]', b).onclick = close;
-    $('[data-sv]', b) && ($('[data-sv]', b).onclick = () => { const r = read(); delete r.sig; store(r); close(); render(); toast('Draft saved on this iPad'); });
+    $('[data-sv]', b) && ($('[data-sv]', b).onclick = () => { snap(L0 ? 'Change the draft line' : 'Save a draft line'); const r = read(); delete r.sig; store(r); close(); render(); toast('Draft saved on this iPad'); });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => { const r = read(), e = check(r); if (e) return toast(e, true);
-      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { r.sig = sig; delete r.sentAt; store(r); close(); S.fcNote = { at: Date.now(), acId: ac.id }; S.tab = 'fc'; render(); scrollTo(0, 0); trySend(); }); });
-    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox(L0.returned ? 'Delete this line returned by the office? It is removed from this iPad; the office still sees it under “Sent back”.' : 'Delete this line?', 'Delete')) { pg.lines.splice(idx, 1); save(); close(); render(); } });
+      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { snap(`Sign the line of ${fD(r.date)} (${r.from || ''}${r.to ? '–' + r.to : ''})`); r.sig = sig; delete r.sentAt; store(r); close(); S.fcNote = { at: Date.now(), acId: ac.id }; S.tab = 'fc'; render(); scrollTo(0, 0); trySend(); }); });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox(L0.returned ? 'Delete this line returned by the office? It is removed from this iPad; the office still sees it under “Sent back”.' : 'Delete this line?', 'Delete')) { snap('Delete a line'); pg.lines.splice(idx, 1); save(); close(); render(); } });
   });
 }
 
@@ -515,13 +516,13 @@ function powerForm(ac, pg, pw0) {
       <div class="grid g4">${PW_F.filter(([k]) => !['t4r', 'tqr'].includes(k)).map(([k, l]) => nfld(l, k, r[k], { ro: locked, inputmode: ['bv', 'flt'].includes(k) ? 'text' : 'decimal' })).join('')}${sel('t4r', r.t4r)}${sel('tqr', r.tqr)}</div></div>`).join('')}
     <div class="bar" style="margin-top:16px">${pw0 && (!pw0.sentAt || (pw0.returned && !pw0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign power check</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
-    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this power check?', 'Delete')) { pg.power = pg.power.filter(x => x.id !== pw.id); save(); close(); render(); } });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this power check?', 'Delete')) { snap('Delete a power check'); pg.power = pg.power.filter(x => x.id !== pw.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
       pw.date = $('[data-k=date]', b).value; pw.hrs = $('[data-k=hrs]', b).value;
       $$('[data-row]', b).forEach(el => { const r = pw.rows[+el.dataset.row]; PW_F.forEach(([k]) => r[k] = ($(`[data-k="${k}"]`, el) || {}).value || ''); const s = $('[data-k=skip]', el); r.skip = !!(s && s.checked); });
       const done = pw.rows.filter(r => !r.skip); if (!done.length) return toast('Enter at least one engine', true);
       if (done.some(r => !r.t4r || !r.tqr)) return toast('Enter the T4 and TQ result for each engine checked', true);
-      signBox(`Sign power check — ${ac.reg}`, sig => { pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); });
+      signBox(`Sign power check — ${ac.reg}`, sig => { snap('Sign the power check'); pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); });
     });
   });
 }
@@ -562,13 +563,13 @@ function defectForm(ac, pg, d0, pre) {
     lay(); g('type').onchange = () => { if (ty() === 'awc' && !g('desc').value.trim()) g('desc').value = 'AWC — daily inspection'; if (ty() === 'awc' && !g('action').value.trim()) g('action').value = 'AWC completed — aircraft serviceable'; lay(); };
     $('[data-x]', b).onclick = close;
     $('[data-same]', b) && ($('[data-same]', b).onclick = () => { const l = pg.defects[pg.defects.length - 1]; g('type').value = entType(l); lay(); g('desc').value = l.desc; g('action').value = l.action || ''; if (g('wb')) g('wb').value = l.wb || ''; });
-    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this entry?', 'Delete')) { pg.defects = pg.defects.filter(x => x.id !== d.id); if (!pg.defects.some(x => x.sentAt)) pg.defects.forEach((x, i) => x.ref = `${pg.no}-${i + 1}`); save(); close(); render(); } });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this entry?', 'Delete')) { snap('Delete entry ' + d.ref); pg.defects = pg.defects.filter(x => x.id !== d.id); if (!pg.defects.some(x => x.sentAt)) pg.defects.forEach((x, i) => x.ref = `${pg.no}-${i + 1}`); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
       d.date = g('date').value; d.type = ty(); d.desc = g('desc').value.trim(); d.action = d.type === 'defect' ? '' : g('action').value.trim(); d.wb = g('wb') ? g('wb').value.trim() : '';
       if (!d.desc) return toast('Fill in the entry (left side)', true);
       if (d.type !== 'defect' && !d.action) return toast('Fill in the action taken (right side)', true);
       if ((d.type === 'config' || d.type === 'awc') && !d.wb) return toast('Enter the W&B Ref. #', true);
-      signBox(`Sign entry ${d.ref}`, sig => { d.sig = sig; delete d.sentAt; delete d.returned; const i = pg.defects.findIndex(x => x.id === d.id); i < 0 ? pg.defects.push(d) : pg.defects[i] = d; save(); close(); render(); toast(d.type === 'defect' ? 'Defect signed — call maintenance if it affects the flight' : 'Entry signed'); trySend(); });
+      signBox(`Sign entry ${d.ref}`, sig => { snap(`Sign entry ${d.ref} (${ENT_T[d.type || 'defect'].split(' —')[0]})`); d.sig = sig; delete d.sentAt; delete d.returned; const i = pg.defects.findIndex(x => x.id === d.id); i < 0 ? pg.defects.push(d) : pg.defects[i] = d; save(); close(); render(); toast((d.type === 'defect' ? 'Defect signed — call maintenance if it affects the flight' : 'Entry signed') + ' · goes to the office in 2 min (↶ Undo until then)'); trySend(); });
     });
   });
 }
@@ -591,6 +592,25 @@ function printPage(pg, ac) {
 }
 
 /* ---------- forecast (read-only, from Boreal MX) ---------- */
+// one table, lined up: by hours, by calendar, by cycles, then defects — like the forecast in Boreal MX
+function fcTable(ac, pg, rows, cls) {
+  const prim = f => { const w = f.why || '';
+    if (/Hours/.test(w) && has(f.dueH)) return 'h'; if (/Calendar/.test(w) && f.dueD) return 'd'; if (/Cycles/.test(w) && has(f.dueC)) return 'c';
+    if (f.rem != null && f.rem <= 0) return 'h'; if (f.days != null && f.days < 0) return 'd'; if (f.remC != null && f.remC <= 0) return 'c';
+    return has(f.dueH) ? 'h' : f.dueD ? 'd' : 'c'; };
+  const also = (f, k) => [k !== 'h' && has(f.dueH) ? `${fH(f.dueH)} h (${fH(f.rem)} left)` : '', k !== 'd' && f.dueD ? `${fD(f.dueD)} (${f.days} days)` : '', k !== 'c' && has(f.dueC) ? `${fC(f.dueC)} ${f.cName || 'cycles'} (${fC(f.remC)} left)` : ''].filter(Boolean);
+  const name = (f, k) => `${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}${f.pilot ? '<span class="why p">PILOT</span>' : ''}${also(f, k).length ? `<div class="small muted">or ${also(f, k).map(esc).join(' · ')} — whichever comes first</div>` : ''}`;
+  const S3 = [['h', 'By hours', 'Next due (Hrs)', 'Remaining (Hrs)', f => fH(f.dueH), f => fH(f.rem), f => f.rem],
+    ['d', 'By calendar', 'Next due (Date)', 'Remaining (Days)', f => fD(f.dueD), f => String(f.days), f => f.days],
+    ['c', 'By cycles', 'Next due (Cycles)', 'Remaining (Cycles)', f => `${fC(f.dueC)}${f.cName ? ` <span class="small muted">${esc(f.cName)}</span>` : ''}`, f => fC(f.remC), f => f.remC]];
+  const body = S3.map(([k, t, h1, h2, due, rem, srt]) => { const list = rows.filter(f => prim(f) === k).sort((a, b) => (srt(a) ?? 1e9) - (srt(b) ?? 1e9));
+    return `<tr class="sec"><th>${t}</th><th class="r">${h1}</th><th class="r">${h2}</th><th></th></tr>` + (list.map(f => `<tr><td class="${cls(f.st)}">${name(f, k)}</td><td class="r">${due(f)}</td><td class="r ${cls(f.st)}"><b>${rem(f)}</b></td><td class="r">${f.pilot ? taskCell(ac, f) : ''}</td></tr>`).join('') || `<tr><td class="muted" colspan="4">Nothing due ${t.toLowerCase()} on this list.</td></tr>`); }).join('');
+  const local = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => p.defects || []).filter(d => d.sig && entType(d) === 'defect' && !d.posted);
+  const dfs = (ac.defects || []).map(d => `<tr><td colspan="3"><b>#${esc(d.no)}</b> · ${esc(fD(d.date))} — ${esc(d.desc)}</td><td class="r"><span class="tag ${/defer/i.test(d.status || '') ? 'sent' : 'ret'}">${esc(d.status || 'Open')}</span></td></tr>`)
+    .concat(local.map(d => `<tr><td colspan="3"><b>${esc(d.ref)}</b> · ${esc(fD(d.date))} — ${esc(d.desc)}</td><td class="r"><span class="tag signed">Not yet posted</span></td></tr>`));
+  return `<table class="fc fct"><colgroup><col><col style="width:170px"><col style="width:150px"><col style="width:120px"></colgroup><tbody>${body}
+    <tr class="sec"><th colspan="4">Defects</th></tr>${dfs.join('') || '<tr><td colspan="4"><b style="color:var(--ok,#1e7b34)">✓ No defects</b></td></tr>'}</tbody></table>`;
+}
 function renderForecast() {
   const ac = acOf(S.acId), pg = curPage(ac), end = runTotals(pg, ac).end, tt = end.ttaf;
   const curC = k => k === 'land' ? end.land : k === 'sling' ? end.sling : /^e\d(ng|np)$/.test(k || '') ? num(((end.e || {})[k[1]] || {})[k.slice(2)]) : null;
@@ -603,10 +623,9 @@ function renderForecast() {
   const note = S.fcNote && S.fcNote.acId === ac.id && Date.now() - S.fcNote.at < 10 * 60000 ? S.fcNote : null; S.fcNote = null;
   const sent = note ? pg.lines.filter(L => L.sig).slice(-1)[0] : null;
   const cls = st => st !== 'ok' ? 'st-' + st : '';
-  $('#main').innerHTML = `${note ? `<div class="okbox" style="margin-bottom:10px;font-size:15px">✓ <b>Line signed${sent && sent.sentAt ? ' and sent to the office' : ''}.</b> ${sent && sent.sentAt ? '' : navigator.onLine ? 'It is being sent to the office now.' : 'No connection — it goes to the office as soon as the iPad is back online.'} Here is the forecast for <b>${esc(ac.reg)}</b> with this flight included. <button class="btn sm" id="fcBack" style="margin-left:8px">Back to the page</button></div>` : ''}
+  $('#main').innerHTML = `${note ? `<div class="okbox" style="margin-bottom:10px;font-size:15px">✓ <b>Line signed${sent && sent.sentAt ? ' and sent to the office' : ''}.</b> ${sent && sent.sentAt ? '' : 'It goes to the office in 2 minutes' + (navigator.onLine ? '' : ' (or as soon as the iPad is back online)') + ' — made a mistake? Tap <b>↶ Undo</b> at the top.'} Here is the forecast for <b>${esc(ac.reg)}</b> with this flight included. <button class="btn sm" id="fcBack" style="margin-left:8px">Back to the page</button></div>` : ''}
     <h1>Forecast — ${esc(ac.reg)}</h1><div class="card"><div class="small muted" style="margin-bottom:8px">${(() => { const pend = pg.lines.filter(L => !L.posted).length; return pend ? `<b style="color:var(--warn)">Provisional</b> — includes ${pend} line(s) not yet posted by maintenance. Remaining hours and cycles use TTAF <b>${fH(tt)}</b> h; the recorded TTAF in Boreal MX stays <b>${fH(ac.postedTtaf != null ? ac.postedTtaf : pg.bf.ttaf)}</b> h until the office reviews and posts the lines.` : `Recorded TTAF in Boreal MX: <b>${fH(tt)}</b> h — everything is posted.`; })()} Read only — from Boreal MX, ${new Date(S.feed.at).toLocaleString()}.</div>
-    <div class="fcwrap"><table class="fc"><thead><tr><th>Item</th><th>Ref</th><th class="r">Due at (h)</th><th class="r">Remaining (h)</th><th>Due date</th><th class="r">Days</th><th class="r">Due at (cycles)</th><th class="r">Remaining (cycles)</th><th></th></tr></thead><tbody>
-    ${rows.map(f => `<tr><td class="${cls(f.st)}">${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}${f.pilot ? '<span class="why p">PILOT</span>' : f.why ? `<span class="why">${esc(f.why)}</span>` : ''}</td><td>${esc(f.ref)}</td><td class="r">${has(f.dueH) ? fH(f.dueH) : ''}</td><td class="r ${f.rem != null ? cls(f.st) : ''}">${f.rem != null ? fH(f.rem) : ''}</td><td>${esc(fD(f.dueD))}</td><td class="r">${f.days ?? ''}</td><td class="r">${has(f.dueC) ? fC(f.dueC) + (f.cName ? ` <span class="small muted">${esc(f.cName)}</span>` : '') : ''}</td><td class="r">${f.remC != null ? fC(f.remC) : ''}</td><td class="r" style="white-space:nowrap">${f.pilot ? taskCell(ac, f) : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Nothing on the forecast.</td></tr>'}</tbody></table></div>
+    <div class="fcwrap">${fcTable(ac, pg, rows, cls)}</div>
     <div class="bar" style="margin-top:10px"><span class="small muted">Items marked <b>PILOT</b> are done by the pilot: tap <b>✍ Done</b>: it becomes an AWC entry at the bottom of the page — what was done, the W&amp;B Ref. #, signed.</span><div class="sp"></div><button class="btn" id="fcPrint">🖨 Print forecast</button>${note ? '' : '<button class="btn pri" id="fcLine">＋ New line</button>'}</div></div>
     ${(() => { const td = tasksOf(ac).concat(Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => (p.defects || []).filter(d => d.itemId).map(d => ({ t: Object.assign({}, d, { name: d.desc }), pg: p })))).filter(x => x.t.sig).sort((a, b) => String(b.t.sig.at).localeCompare(a.t.sig.at)).slice(0, 15); return td.length ? `<div class="card"><h2>✅ Pilot tasks signed</h2><table class="fc"><thead><tr><th>Date</th><th>Task</th><th class="r">Hours</th><th>W&amp;B Ref. #</th><th>Signed</th><th></th></tr></thead><tbody>${td.map(({ t }) => `<tr class="pick" data-${t.itemId && !t.name0 && (Object.values(S.pages).some(p => (p.defects || []).some(x => x.id === t.id))) ? 'dk' : 'tk'}="${t.id}" style="cursor:pointer"><td>${esc(fD(t.date))}</td><td>${esc(t.name)}</td><td class="r">${esc(t.hrs)}</td><td><b>${esc(t.wb)}</b></td><td class="small">${sigTxt(t.sig)}</td><td><span class="tag ${lineStatus(t)}">${ST_TXT[lineStatus(t)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table></div>` : ''; })()}`;
   $('#fcPrint').onclick = () => { document.body.classList.add('pfc'); const t = document.title; document.title = `${ac.reg} forecast ${today()}`; setTimeout(() => { window.print(); document.title = t; document.body.classList.remove('pfc'); }, 50); };
@@ -632,11 +651,11 @@ function taskForm(ac, pg, f, t0) {
     <div class="small muted" style="margin-top:8px">The W&amp;B Ref. # is the aircraft configuration for today's flights — the next log lines start with it.</div>
     <div class="bar" style="margin-top:16px">${t0 && (!t0.sentAt || (t0.returned && !t0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign — done</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
-    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this task sign-off?', 'Delete')) { pg.tasks = pg.tasks.filter(x => x.id !== t.id); save(); close(); render(); } });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this task sign-off?', 'Delete')) { snap('Delete a task sign-off'); pg.tasks = pg.tasks.filter(x => x.id !== t.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
       t.date = $('[data-k=date]', b).value; t.hrs = $('[data-k=hrs]', b).value.trim(); t.wb = $('[data-k=wb]', b).value.trim(); t.remark = $('[data-k=rm]', b).value.trim();
       if (!t.date) return toast('Enter the date', true); if (!t.wb) return toast('Enter the W&B Ref. #', true);
-      signBox(`Sign — ${t.name}`, sig => { t.sig = sig; delete t.sentAt; delete t.returned; const i = pg.tasks.findIndex(x => x.id === t.id); i < 0 ? pg.tasks.push(t) : pg.tasks[i] = t; save(); close(); render(); toast('Signed — ' + t.name); trySend(); });
+      signBox(`Sign — ${t.name}`, sig => { snap('Sign ' + t.name); t.sig = sig; delete t.sentAt; delete t.returned; const i = pg.tasks.findIndex(x => x.id === t.id); i < 0 ? pg.tasks.push(t) : pg.tasks[i] = t; save(); close(); render(); toast('Signed — ' + t.name); trySend(); });
     });
   });
 }
@@ -649,12 +668,12 @@ function renderOutbox() {
   const all = outItems().filter(o => o.x.sig), wait = all.filter(o => !o.x.sentAt), done = all.filter(o => o.x.sentAt).sort((a, b) => String(b.x.sentAt).localeCompare(a.x.sentAt)).slice(0, 30);
   $('#main').innerHTML = `<h1>Send to the office</h1>
     <div class="card"><div class="bar"><h2 style="margin:0">Waiting to send (${wait.length})</h2><div class="sp"></div><button class="btn pri" id="snd" ${wait.length ? '' : 'disabled'}>📤 Send now</button></div>
-    <div class="small muted" style="margin:6px 0 10px">Signed entries are sent automatically as soon as the iPad has a connection.${(S.feed.pdfEmail || {}).to && S.feed.pdfEmail.to.length ? ` A PDF copy is emailed ${S.feed.pdfEmail.when === 'page' ? 'when each page is finished' : 'every time a line is signed'} to ${S.feed.pdfEmail.to.map(esc).join(', ')}.` : ''}${DEMO ? ' <b>Demo mode:</b> sending is simulated.' : ''}</div>
-    ${wait.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</div>`).join('') || '<div class="muted">Nothing waiting.</div>'}</div>
+    <div class="small muted" style="margin:6px 0 10px">Signed entries go to the office 2 minutes after signing (time to ↶ Undo a mistake), as soon as the iPad has a connection. “Send now” sends them right away.${(S.feed.pdfEmail || {}).to && S.feed.pdfEmail.to.length ? ` A PDF copy is emailed ${S.feed.pdfEmail.when === 'page' ? 'when each page is finished' : 'every time a line is signed'} to ${S.feed.pdfEmail.to.map(esc).join(', ')}.` : ''}${DEMO ? ' <b>Demo mode:</b> sending is simulated.' : ''}</div>
+    ${wait.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}${heldUntil(o) > Date.now() ? ` <span class="small muted">— goes out at ${new Date(heldUntil(o)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (↶ Undo until then)</span>` : ''}</div>`).join('') || '<div class="muted">Nothing waiting.</div>'}</div>
     <div class="card"><h2>Sent</h2>${done.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)" class="bar"><span><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span>${lineStatus(o.x) === 'ret' ? ` <button class="btn sm danger" data-drm="${o.kind}:${o.x.id}">🗑 Delete</button>` : ''}</div>${o.x.returned ? `<div class="small" style="color:var(--warn);margin:-2px 0 6px">Returned: ${esc(o.x.returned.reason || '')}</div>` : ''}`).join('') || '<div class="muted">Nothing sent yet.</div>'}</div>`;
   $$('[data-drm]').forEach(b => b.onclick = async () => { const [k, id] = b.dataset.drm.split(':'); const o = outItems().find(x => x.kind === k && x.x.id === id); if (!o) return;
     if (!await confirmBox(`Delete “${itemTxt(o)}”? It was returned by the office — it is removed from this iPad; the office still sees it under “Sent back”.`, 'Delete')) return;
-    const key = { line: 'lines', power: 'power', defect: 'defects', task: 'tasks' }[k]; o.pg[key] = o.pg[key].filter(x => x.id !== id); save(); render(); toast('Deleted'); });
+    snap('Delete ' + itemTxt(o)); const key = { line: 'lines', power: 'power', defect: 'defects', task: 'tasks' }[k]; o.pg[key] = o.pg[key].filter(x => x.id !== id); save(); render(); toast('Deleted'); });
   $('#snd') && ($('#snd').onclick = () => trySend(true));
 }
 // what Boreal MX receives: shaped like a Boreal MX flight-log entry so the office can post it with one click
@@ -666,8 +685,13 @@ function payload(o) {
   return Object.assign(base, { date: o.x.date, data: o.x });
 }
 let sending = false;
+const HOLD = 2 * 60000;   // a signed entry waits 2 minutes before it goes to the office — the pilot can ↶ Undo meanwhile
+const heldUntil = o => Date.parse((o.x.sig || {}).at || 0) + HOLD;
+let _holdT = null;
 async function trySend(manual) {
-  if (sending) return; const wait = outItems().filter(o => o.x.sig && !o.x.sentAt); if (!wait.length) return;
+  if (sending) return; const all = outItems().filter(o => o.x.sig && !o.x.sentAt), wait = manual ? all : all.filter(o => heldUntil(o) <= Date.now());
+  const held = all.filter(o => !wait.includes(o)); if (held.length) { clearTimeout(_holdT); _holdT = setTimeout(() => trySend(), Math.max(1000, Math.min(...held.map(heldUntil)) - Date.now() + 1000)); }
+  if (!wait.length) return;
   if (!navigator.onLine) { if (manual) toast('No connection — the entries stay on the iPad and go out automatically later', true); return; }
   sending = true;
   try {
@@ -683,6 +707,22 @@ async function trySend(manual) {
 }
 
 /* ---------- connection ---------- */
+/* ---------- undo: the last 10 things done on this iPad (signing, deleting, drafts, next page) ---------- */
+function snap(label) { const u = LS.get('undo', []).filter(x => Date.now() - x.t < 12 * 3600e3).slice(-9); u.push({ label, t: Date.now(), pages: JSON.stringify(S.pages), acId: S.acId }); LS.set('undo', u); undoBtn(); }
+function undoBtn() { const b = $('#undo'); if (!b) return; const u = S.pilot ? LS.get('undo', []).filter(x => Date.now() - x.t < 12 * 3600e3) : []; b.style.display = u.length ? '' : 'none'; if (u.length) b.title = 'Undo: ' + u[u.length - 1].label; }
+async function undoNow() {
+  const u = LS.get('undo', []).filter(x => Date.now() - x.t < 12 * 3600e3); const last = u[u.length - 1]; if (!last) return undoBtn();
+  const old = JSON.parse(last.pages), cur = S.pages, all = P => Object.values(P).flatMap(p => [...p.lines, ...p.power, ...p.defects, ...(p.tasks || [])]);
+  const byId = new Map(all(old).map(x => [x.id, x]));
+  // something already sent to the office since then cannot be taken back from here
+  const gone = all(cur).filter(x => x.sentAt && (!byId.get(x.id) || !byId.get(x.id).sentAt) && !x.returned);
+  if (gone.length) { LS.set('undo', u.slice(0, -1)); undoBtn(); return toast(`Can’t undo “${last.label}” — it was already sent to the office. Ask the office to send it back, then correct or delete it.`, true); }
+  if (!await confirmBox(`Undo: ${last.label}?`, '↶ Undo')) return;
+  // keep what the office did meanwhile (posted / returned) on the entries that stay
+  const now = new Map(all(cur).map(x => [x.id, x])); all(old).forEach(x => { const c = now.get(x.id); if (c) ['sentAt', 'posted', 'returned'].forEach(k => { if (c[k] !== undefined) x[k] = c[k]; else delete x[k]; }); });
+  S.pages = old; if (last.acId && acOf(last.acId)) S.acId = last.acId; LS.set('undo', u.slice(0, -1)); save(); render(); toast('Undone: ' + last.label);
+}
+document.addEventListener('click', e => { if (e.target.closest('#undo')) undoNow(); });
 async function refreshNow() {
   const b = $('#rfr'); if (!S.pilot) return; if (DEMO) { render(); return toast('Demo mode — nothing to refresh'); }
   if (!navigator.onLine) return toast('No connection — showing what is saved on this iPad', true);
