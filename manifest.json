@@ -1,0 +1,18 @@
+{
+ "name": "Journey Log — Phoenix Heli-Flight",
+ "short_name": "Journey Log",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#152740",
+ "theme_color": "#152740",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Journey Log">
+<meta name="theme-color" content="#14273d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Journey Log — Phoenix Heli-Flight</title>
+<style>
+:root{--ink:#16202b;--mut:#6a7683;--line:#d6dce3;--bg:#eef1f4;--card:#fff;--navy:#14273d;--acc:#c8451c;--ok:#1d7a4a;--warn:#b7791f;--bad:#b42318;--sel:#fff4e8}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header .brand{font-weight:800;letter-spacing:.5px}
+header .brand small{display:block;font-weight:500;opacity:.7;font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+header .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:13px;background:rgba(255,255,255,.12)}
+.pill i{width:9px;height:9px;border-radius:50%;background:#9aa;display:inline-block}
+.pill.on i{background:#3ddc84}.pill.off i{background:#f5a524}
+nav.tabs{display:flex;gap:4px;background:var(--navy);padding:0 10px 0;overflow-x:auto}
+nav.tabs button{background:none;border:0;color:#c9d3de;padding:10px 14px;font-size:15px;font-weight:600;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav.tabs button.on{color:#fff;border-bottom-color:var(--acc)}
+nav.tabs .n{background:var(--acc);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
+main{padding:14px;max-width:1280px;margin:0 auto;padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px;margin:0 0 10px}h3{font-size:14px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut)}
+.btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:10px 16px;font-size:16px;font-weight:600;cursor:pointer;min-height:44px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.navy{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.sm{padding:6px 10px;font-size:14px;min-height:34px}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.prt{display:none}
+@media print{@page{size:letter landscape;margin:8mm}
+ html,body{background:#fff!important}.prt .small{font-size:10px}.prt .eng-l{font-size:9px}header,nav,main,.modal,.toast{display:none!important}
+ .prt{display:block;font-size:10px;color:#000}
+ .prt table.log{min-width:0;font-size:9.5px}.prt table.log th{font-size:8.5px;background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .prt .stc{display:none}.prt .sigimg{height:22px}
+ .prt .ph{display:flex;align-items:baseline;gap:18px;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px}
+ .prt .ph b{font-size:15px}.prt h4{margin:8px 0 3px;font-size:11px}
+ .prt .ft{margin-top:6px;display:flex;justify-content:space-between;font-size:9px}
+ .prt .brk{break-before:page}}
+@media (max-width:760px){.g4,.g6{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:1fr}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
+label.f span.no{font-weight:400;opacity:.7}
+input,select,textarea{font:inherit;font-size:17px;color:var(--ink);border:1px solid #c3ccd5;border-radius:9px;padding:9px 10px;background:#fff;width:100%;min-height:44px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
+input[readonly]{background:#f3f5f7;color:#3b4652}
+textarea{min-height:70px;resize:vertical}
+.muted{color:var(--mut)}.small{font-size:13px}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
+.tag.draft{background:#eef1f4;color:#4b5866}.tag.signed{background:#fff1d6;color:#8a5a00}.tag.sent{background:#e0ecff;color:#1d4ed8}.tag.posted{background:#dcf5e7;color:var(--ok)}.tag.ret{background:#fde2e1;color:var(--bad)}
+.ac-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.ac{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.ac:hover{border-color:var(--acc)}
+.ac .reg{font-size:24px;font-weight:800;letter-spacing:.5px}
+.ac .typ{color:var(--mut);font-size:14px}
+.ac .tt{margin-top:8px;font-size:14px}
+.ac .alert{margin-top:6px;font-size:13px;color:var(--bad);font-weight:600}
+.eng{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafbfc}
+.eng .h{font-weight:800;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--navy);margin-bottom:6px}
+.tot{font-size:12px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums}
+.tot b{color:var(--ink)}
+/* the paper page */
+.paper{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.log{border-collapse:collapse;width:100%;min-width:1100px;font-size:13px;font-variant-numeric:tabular-nums;background:#fff}
+table.log th,table.log td{border:1px solid #9aa6b2;padding:4px 5px;text-align:center;vertical-align:middle}
+table.log th{background:#f1f4f7;font-size:11px;font-weight:700;line-height:1.15}
+table.log td.l{text-align:left}
+table.log tr.bf td{background:#f7f8fa;font-weight:700}
+table.log tr.sub td{border-top:1px dashed #c3ccd5}
+table.log .eng-l{font-size:10px;color:var(--mut);font-weight:700}
+table.log tr.pick{cursor:pointer}table.log tr.pick:hover td{background:var(--sel)}
+.sigimg{height:26px;max-width:120px;vertical-align:middle}
+.sigpad{border:2px dashed #9aa6b2;border-radius:10px;background:#fff;touch-action:none;width:100%;height:180px;display:block}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar .sp{flex:1}
+.modal{position:fixed;inset:0;background:rgba(10,20,30,.5);z-index:20;display:flex;align-items:center;justify-content:center;padding:14px}
+.modal .box{background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:18px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;z-index:30;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast.bad{background:var(--bad)}
+.warnbox{background:#fff7e6;border:1px solid #f3d19c;border-radius:10px;padding:10px 12px;font-size:14px}
+.okbox{background:#e9f7ef;border:1px solid #b5e2c6;border-radius:10px;padding:10px 12px;font-size:14px}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px}
+.chk input{width:22px;height:22px;min-height:0}
+table.fc{border-collapse:collapse;width:100%;font-size:14px}
+table.fc th,table.fc td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+table.fc td.r,table.fc th.r{text-align:right}
+.st-over{color:var(--bad);font-weight:700}.st-warn{color:var(--warn);font-weight:700}
+.login{max-width:420px;margin:40px auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">PHOENIX HELI-FLIGHT<small>Journey Log</small></div>
+  <div class="sp"></div>
+  <span class="pill" id="net"><i></i><span>…</span></span>
+  <span class="pill" id="who" style="cursor:pointer"></span>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"></main>
+<div class="prt" id="prt"></div>
+
+<script>
+/* =====================================================================
+   PHOENIX HELI-FLIGHT — PILOT JOURNEY LOG  (draft 1)
+   - Works offline on the iPad: everything is kept on the device and sent
+     to Boreal MX when there is a connection.
+   - The pilot never sees Boreal MX. Boreal MX publishes a small "feed"
+     (aircraft, totals brought forward, engine counters, open defects,
+     forecast list) and receives the signed log lines, which the office
+     reviews and posts into the aircraft's flight log.
+   - Engine rows come from each aircraft's counters in Boreal MX:
+     single = one row (Ref. N1 / Ref. N2), twin = two rows,
+     #1 = L/H engine first, #2 = R/H engine second.
+   ===================================================================== */
+const CFG = {
+  // the Boreal MX database (Supabase). The key is the PUBLIC (publishable) key: on its own it opens nothing —
+  // a pilot must sign in, and a pilot account can only add entries to the inbox and read the feed.
+  // Leave url empty to run in DEMO mode with sample aircraft.
+  url: 'https://wkcnfdgkkxcskndnwkvj.supabase.co', key: 'sb_publishable_rXoiupUuUI5jrz50v04Z0Q_-JP3UN5C', fn: 'jl-admin'
+};
+const DEMO = !(CFG.url && CFG.key);
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const has = v => v !== '' && v != null && isFinite(parseFloat(v));
+const r2 = v => Math.round(v * 100) / 100;
+const fH = v => (Math.round(num(v) * 10) / 10).toFixed(1);
+const fC = v => { const n = r2(num(v)); return Number.isInteger(n) ? String(n) : n.toFixed(2); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const fD = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${+d} ${MON[+m - 1]} ${y.slice(2)}`; };
+const nowIso = () => new Date().toISOString();
+
+/* ---------- storage (on this iPad) ---------- */
+const LS = { get(k, d) { try { const v = localStorage.getItem('jl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jl.' + k, JSON.stringify(v)); } catch (e) { toast('This iPad is out of storage space', true); } } };
+let S = { pilot: LS.get('pilot', null), feed: LS.get('feed', null), pages: LS.get('pages', {}), tab: 'log', acId: LS.get('acId', null) };
+const save = () => { LS.set('pilot', S.pilot); LS.set('feed', S.feed); LS.set('pages', S.pages); LS.set('acId', S.acId); };
+
+/* ---------- the feed published by Boreal MX (sample until connected) ---------- */
+function demoFeed() {
+  const fc = (name, ref, dueH, dueD, st) => ({ name, ref, dueH, dueD, st });
+  return {
+    at: nowIso(), demo: true,
+    aircraft: [
+      { id: 'a1', reg: 'C-FHLO', type: 'AS350 B2', book: '350/120 SERIES JOURNEY LOG', logBook: 20, page: 10252,
+        bf: { ttaf: 4816.3, land: 12894, sling: 7828, e: { 1: { ng: 7497.96, np: 3134.48 } } },
+        engines: [{ pos: 0, label: 'Engine', model: 'Arriel 1D1', sn: '46057', ngName: 'NG', npName: 'NP' }],
+        wb: '13', defects: [{ no: '10251-1', date: '2025-05-17', desc: 'AD / ASB Ref. # 1,2,3,4,5,6,7 TBCO' }],
+        lastPower: { date: '2025-05-20', hrs: 4812.0, dueHrs: 4862.0 },
+        forecast: [fc('Engine power check', 'ATA 71', 4862.0, '', 'ok'), fc('100 hr inspection', 'ORION', 4820.5, '', 'warn'), fc('Fire extinguisher weighing', '26-21', '', '2025-06-10', 'ok'), fc('ELT battery', '25-62', '', '2025-05-31', 'warn')] },
+      { id: 'a2', reg: 'C-GTWN', type: 'AS355 N', book: '355 SERIES JOURNEY LOG', logBook: 9, page: 4120,
+        bf: { ttaf: 9310.4, land: 20412, sling: 0, e: { 1: { ng: 11850.31, np: 6120.55 }, 2: { ng: 11702.08, np: 6033.92 } } },
+        engines: [{ pos: 1, label: 'L/H', model: 'Arriel 1A1', sn: '9161', ngName: 'NG', npName: 'NP' }, { pos: 2, label: 'R/H', model: 'Arriel 1A1', sn: '9207', ngName: 'NG', npName: 'NP' }],
+        wb: '7', defects: [], lastPower: { date: '2025-05-12', hrs: 9302.1, dueHrs: 9352.1 },
+        forecast: [fc('Engine power check (both engines)', 'ATA 71', 9352.1, '', 'ok'), fc('Main rotor blades — inspection', '62-10', 9315.0, '', 'over')] },
+      { id: 'a3', reg: 'C-GEC5', type: 'EC135 T2+', book: '135 SERIES JOURNEY LOG', logBook: 3, page: 1077,
+        bf: { ttaf: 2875.2, land: 6110, sling: 0, e: { 1: { ng: 4402.7, np: 3010.4 }, 2: { ng: 4388.1, np: 3001.9 } } },
+        engines: [{ pos: 1, label: 'L/H', model: 'Arrius 2B2', sn: '35123', ngName: 'NG', npName: 'NF' }, { pos: 2, label: 'R/H', model: 'Arrius 2B2', sn: '35140', ngName: 'NG', npName: 'NF' }],
+        wb: '4', defects: [], lastPower: null, forecast: [fc('Engine power check', 'ATA 71', 2880.0, '', 'warn')] }
+    ],
+    // PDF copy by email — set in Boreal MX Settings (one or several addresses); 'line' = every signed line, 'page' = each finished page
+    pdfEmail: { to: ['maintenance@example.com', 'ops@example.com'], when: 'line' },
+    // the locations list kept by Operations in Boreal MX (airports, heliports, work sites, points)
+    locations: [{ code: 'CYMM', name: 'Fort McMurray', kind: 'Airport' }, { code: 'CYSM', name: 'Fort Smith', kind: 'Airport' }, { code: 'CYPY', name: 'Fort Chipewyan', kind: 'Airport' }, { code: 'CYOJ', name: 'High Level', kind: 'Airport' },
+      { code: 'LOCAL', name: 'Local flight (back to departure)', kind: 'Other' }, { code: 'CAMP 42', name: 'Sample work site — fire camp km 42', kind: 'Point' }],
+    pilots: [{ id: 'pevans', name: 'P. Evans', licence: 'CH184226' }, { id: 'tmcelroy', name: 'T. McElroy', licence: 'CH149803' }]
+  };
+}
+if (DEMO) { if (!S.feed || !S.feed.demo) S.feed = demoFeed(); }
+else if (!S.feed || S.feed.demo) S.feed = { at: '', aircraft: [], pilots: [], locations: [], pdfEmail: {} };   // filled by the first sign-in
+const acOf = id => (S.feed.aircraft || []).find(a => a.id === id);
+const isTwin = ac => (ac.engines || []).length > 1;
+const engPositions = ac => isTwin(ac) ? ac.engines.map(e => e.pos) : [0];
+
+/* ---------- a logbook page per aircraft ---------- */
+function curPage(ac) {
+  let pg = Object.values(S.pages).find(p => p.acId === ac.id && !p.closed);
+  if (!pg) {
+    const prev = Object.values(S.pages).filter(p => p.acId === ac.id).sort((a, b) => b.no - a.no)[0];
+    const bf = prev ? pageCarry(prev) : JSON.parse(JSON.stringify(ac.bf));
+    pg = { id: uid(), acId: ac.id, no: prev ? prev.no + 1 : ac.page, bf, lines: [], power: [], defects: [], opened: nowIso() };
+    S.pages[pg.id] = pg; save();
+  }
+  return pg;
+}
+const LINES_PER_PAGE = 8;
+// running totals after each line (the "total brought forward" + every line in order)
+function runTotals(pg, ac) {
+  const t = JSON.parse(JSON.stringify(pg.bf)); t.e = t.e || {};
+  const after = [];
+  for (const L of pg.lines) {
+    t.ttaf = r2(num(t.ttaf) + num(L.air)); t.land = num(t.land) + num(L.land); t.sling = num(t.sling) + num(L.sling);
+    for (const p of engPositions(ac)) { const k = p || 1; t.e[k] = t.e[k] || { ng: 0, np: 0 }; t.e[k].ng = r2(num(t.e[k].ng) + num((L.e[k] || {}).ng)); t.e[k].np = r2(num(t.e[k].np) + num((L.e[k] || {}).np)); }
+    after.push(JSON.parse(JSON.stringify(t)));
+  }
+  return { after, end: t };
+}
+function pageCarry(pg) { const ac = acOf(pg.acId); return ac ? runTotals(pg, ac).end : pg.bf; }
+function pageSum(pg, ac) {
+  const s = { flight: 0, air: 0, land: 0, sling: 0, e: {} };
+  for (const L of pg.lines) { s.flight += num(L.flight); s.air += num(L.air); s.land += num(L.land); s.sling += num(L.sling); for (const p of engPositions(ac)) { const k = p || 1; s.e[k] = s.e[k] || { ng: 0, np: 0 }; s.e[k].ng += num((L.e[k] || {}).ng); s.e[k].np += num((L.e[k] || {}).np); } }
+  return s;
+}
+const lineStatus = L => L.posted ? 'posted' : L.returned ? 'ret' : L.sentAt ? 'sent' : L.sig ? 'signed' : 'draft';
+const ST_TXT = { draft: 'Draft', signed: 'Signed — waiting to send', sent: 'Sent to office', posted: 'Posted in Boreal MX', ret: 'Returned by office' };
+
+/* ---------- UI helpers ---------- */
+function toast(m, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 4200 : 2400); }
+function modal(html, onReady) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(m); const close = () => m.remove(); onReady && onReady(m.firstChild, close); return close; }
+function confirmBox(msg, ok = 'OK') { return new Promise(res => modal(`<p style="font-size:17px;margin-top:0">${msg}</p><div class="bar"><div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>${esc(ok)}</button></div>`, (b, close) => { $('[data-x]', b).onclick = () => { close(); res(false); }; $('[data-ok]', b).onclick = () => { close(); res(true); }; })); }
+const fld = (lbl, k, v, o = {}) => `<label class="f">${lbl}${o.no ? ` <span class="no">${o.no}</span>` : ''}<input data-k="${k}" value="${esc(v ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.ro ? 'readonly' : ''} ${o.inputmode ? `inputmode="${o.inputmode}"` : ''} ${o.list ? `list="${o.list}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''}></label>`;
+const nfld = (lbl, k, v, o = {}) => fld(lbl, k, v, Object.assign({ inputmode: 'decimal' }, o));
+
+/* ---------- signature pad ---------- */
+/* ---------- pilot accounts & login signature ----------
+   Each pilot has an ID and password (set up by the office, like Boreal MX).
+   Signing an entry = entering your password again. So it also works with no
+   connection, the iPad keeps a one-way check of the password (never the password
+   itself) from the last time the pilot signed in online. */
+const DEMO_PW = '1234';
+async function pwCheck(pw, salt) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 150000, hash: 'SHA-256' }, k, 256);
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function serverLogin(id, pw) {   // connected mode: Supabase Auth, same as Boreal MX
+  const r = await fetch(CFG.url.replace(/\/+$/, '') + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: id.toLowerCase() + '@pilots.boreal-mx', password: pw }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error_description || j.msg || 'Wrong ID or password'); e.bad = r.status === 400; throw e; }
+  LS.set('token', j.access_token); LS.set('refresh', j.refresh_token); LS.set('exp', j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600)); return j; }
+/* ---------- connected to Boreal MX (Supabase) ---------- */
+const API = p => CFG.url.replace(/\/+$/, '') + p;
+async function tokenOk() {   // a valid sign-in token, refreshed when it is about to expire
+  let t = LS.get('token', ''), exp = LS.get('exp', 0); if (t && exp * 1000 > Date.now() + 60000) return t;
+  const rt = LS.get('refresh', ''); if (!rt || !navigator.onLine) return t || '';
+  try { const r = await fetch(API('/auth/v1/token?grant_type=refresh_token'), { method: 'POST', headers: { apikey: CFG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: rt }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) { LS.set('token', ''); return ''; }
+    LS.set('token', j.access_token); LS.set('refresh', j.refresh_token); LS.set('exp', j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600)); return j.access_token; } catch (e) { return t || ''; }
+}
+async function rest(path, opt = {}) { const t = await tokenOk(); if (!t) throw new Error('Sign in again (with a connection)');
+  const r = await fetch(API('/rest/v1/' + path), Object.assign({}, opt, { headers: Object.assign({ apikey: CFG.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, opt.headers || {}) }));
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { }
+  if (!r.ok) throw new Error((j && (j.message || j.hint)) || ('Boreal MX ' + r.status)); return j; }
+// the feed published by Boreal MX (aircraft, totals, forecast, defects, locations, pilots)
+async function pullFeed() { if (DEMO || !navigator.onLine) return false;
+  try { const rows = await rest('jl_feed?select=data,updated_at&id=eq.1'); const d = rows && rows[0] && rows[0].data; if (d && Array.isArray(d.aircraft)) { S.feed = d; save(); return true; } } catch (e) { }
+  return false; }
+// what the office did with the entries sent from this iPad: posted, or returned with a reason
+async function pullStatus() { if (DEMO || !navigator.onLine || !S.pilot) return false;
+  let rows; try { rows = await rest('jl_entries?select=id,status,reason,posted_at&order=updated_at.desc&limit=500'); } catch (e) { return false; }
+  const by = new Map((rows || []).map(r => [r.id, r])); let ch = false;
+  for (const o of outItems()) { const r = by.get(o.x.id); if (!r || !o.x.sentAt) continue;
+    if (r.status === 'posted' && !o.x.posted) { o.x.posted = r.posted_at || nowIso(); delete o.x.returned; ch = true; }
+    else if (r.status === 'returned' && !o.x.returned) { o.x.returned = { reason: r.reason || '', at: nowIso() }; ch = true; }
+    else if (r.status === 'new' && o.x.returned) { delete o.x.returned; ch = true; } }
+  if (ch) save(); return ch; }
+async function pullAll() { const a = await pullFeed(), b = await pullStatus(); if ((a || b) && S.pilot && !document.querySelector('.modal')) render(); }
+async function checkPilot(id, pw) {
+  let acct = null;
+  if (DEMO) { acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase()); if (!acct || acct.active === false) throw new Error('Unknown or inactive pilot ID'); if (pw !== DEMO_PW) throw new Error('Wrong password'); }
+  else {
+    let online = false;
+    if (navigator.onLine) { try { await serverLogin(id, pw); online = true; } catch (e) { if (e.bad) throw new Error('Wrong ID or password'); } }
+    if (online) { await pullFeed();
+      acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase());
+      if (!acct) { try { const me = await rest('jl_pilots?select=pilot_id,name,licence,active'); const m = (me || [])[0]; if (m) acct = { id: m.pilot_id, name: m.name, licence: m.licence, active: m.active }; } catch (e) { } }
+      if (!acct || acct.active === false) throw new Error('This pilot account is not active — call the office'); }
+    else { acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase());
+      if (!acct || !(await offlineOk(id, pw))) throw new Error(navigator.onLine ? 'Can’t reach Boreal MX right now, and this ID has not signed in on this iPad yet — try again in a moment' : 'No connection and this ID has not signed in on this iPad yet'); }
+  }
+  const v = LS.get('verif', {}); const salt = 'jl:' + acct.id.toLowerCase() + ':' + (v[acct.id] ? v[acct.id].n : uid()); v[acct.id] = { n: salt.split(':')[2], h: await pwCheck(pw, salt) }; LS.set('verif', v);
+  return acct;
+}
+async function offlineOk(id, pw) { const acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase()); const v = acct && LS.get('verif', {})[acct.id]; return !!v && (await pwCheck(pw, 'jl:' + acct.id.toLowerCase() + ':' + v.n)) === v.h; }
+const sigTxt = g => g ? `✔ ${esc(g.name)} · ${esc(g.licence)}` : '';
+const sigWhen = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+function signBox(title, cb) {
+  modal(`<h2>${esc(title)}</h2><div class="okbox" style="margin-bottom:12px">Signing as <b>${esc(S.pilot.name)}</b> · licence ${esc(S.pilot.licence)}</div>
+    <div class="grid g2">${fld('Pilot ID', 'sid', S.pilot.id, { ro: true })}${fld('Password', 'spw', '', { type: 'password' })}</div>
+    <div class="small muted" style="margin:8px 0 14px">Entering your password is your signature: you certify the entry is correct.${DEMO ? ` <b>Demo password: ${DEMO_PW}</b>` : ''}</div>
+    <div class="bar"><div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>✍ Sign</button></div>`, (b, close) => {
+    const pwI = $('[data-k=spw]', b); setTimeout(() => pwI.focus(), 50);
+    $('[data-x]', b).onclick = close;
+    const go = async () => { const btn = $('[data-ok]', b); btn.disabled = true;
+      try { const a = await checkPilot(S.pilot.id, pwI.value); close(); cb({ id: a.id, name: a.name, licence: a.licence, at: nowIso(), how: 'password' + (navigator.onLine && !DEMO ? '' : ' (offline)') }); }
+      catch (e) { toast(e.message, true); pwI.value = ''; pwI.focus(); } finally { btn.disabled = false; } };
+    $('[data-ok]', b).onclick = go; pwI.onkeydown = e => { if (e.key === 'Enter') go(); };
+  });
+}
+
+/* ---------- screens ---------- */
+function render() {
+  if (!S.pilot || !S.pilot.id) return renderLogin();
+  $('#who').innerHTML = `👤 ${esc(S.pilot.name)}`;
+  $('#who').onclick = async () => { if (await confirmBox('Sign out of the Journey Log on this iPad? Unsent entries stay on the iPad and are sent at the next sign-in.', 'Sign out')) { S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); render(); } };
+  if (S.acId && !acOf(S.acId)) S.acId = null;
+  const ac = S.acId && acOf(S.acId);
+  const unsent = Object.values(S.pages).reduce((a, p) => a + p.lines.filter(L => L.sig && !L.sentAt).length + p.defects.filter(d => d.sig && !d.sentAt).length + p.power.filter(d => d.sig && !d.sentAt).length, 0);
+  const tabs = [['ac', '✈ Aircraft'], ...(ac ? [['log', `📒 ${ac.reg} — page`], ['fc', '📅 Forecast']] : []), ['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]];
+  if (!ac && (S.tab === 'log' || S.tab === 'fc')) S.tab = 'ac';
+  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
+  $$('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
+  ({ ac: renderAircraft, log: renderLog, fc: renderForecast, out: renderOutbox })[S.tab]();
+}
+
+function renderLogin() {
+  $('#tabs').innerHTML = ''; $('#who').innerHTML = '';
+  $('#main').innerHTML = `<div class="card login"><h1>Pilot sign-in</h1>
+    ${DEMO ? `<div class="warnbox" style="margin-bottom:12px"><b>Demo mode</b> — sample aircraft, nothing is sent to Boreal MX yet. Try ID <b>pevans</b> or <b>tmcelroy</b>, password <b>${DEMO_PW}</b>.</div>` : ''}
+    <div class="grid">${fld('Pilot ID', 'id', '', { ph: 'pevans' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
+    <div class="small muted" style="margin-top:8px">Your ID and password are set up by the office. The first sign-in on an iPad needs a connection.${!DEMO && !(S.feed.aircraft || []).length ? ' The aircraft list comes from Boreal MX at the first sign-in.' : ''}</div>
+    <div class="bar" style="margin-top:14px"><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div></div>`;
+  const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);
+    try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence }; setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'log'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
+  $('#go').onclick = go; $('[data-k=pw]').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function renderAircraft() {
+  const list = S.feed.aircraft || [], home = LS.get('home', null), setup = !home || !acOf(home) || S.assign;
+  $('#main').innerHTML = `${setup ? `<h1>Which aircraft is this iPad assigned to?</h1><p class="muted" style="margin-top:-6px">Each iPad normally stays with one aircraft. The app opens on it, and pilots can still pick another aircraft at any time.</p>` : `<div class="bar"><h1 style="margin:0">Select the aircraft you are flying</h1><div class="sp"></div><button class="btn sm" id="reassign">This iPad's aircraft: <b>${esc((acOf(home) || {}).reg)}</b> — change…</button></div><div style="height:10px"></div>`}
+    <div class="ac-list">${list.map(ac => { const pg = Object.values(S.pages).find(p => p.acId === ac.id && !p.closed); const tt = pg ? runTotals(pg, ac).end.ttaf : ac.bf.ttaf;
+      const over = (ac.forecast || []).filter(f => f.st === 'over').length;
+      return `<button class="ac" data-ac="${ac.id}" ${ac.id === home ? 'style="border:2px solid var(--navy)"' : ''}><div class="reg">${esc(ac.reg)}${ac.id === home ? ' <span class="tag sent" style="vertical-align:middle">this iPad</span>' : ''}</div><div class="typ">${esc(ac.type)} · ${isTwin(ac) ? 'twin engine' : 'single engine'}</div>
+        <div class="tt">TTAF <b>${fH(tt)}</b> h${pg && pg.lines.length ? ` · page ${pg.no}: ${pg.lines.length} line(s)` : ''}</div>
+        ${(ac.defects || []).length ? `<div class="alert">⚠ ${ac.defects.length} open defect(s)</div>` : ''}${over ? `<div class="alert">⛔ ${over} item(s) overdue — call maintenance</div>` : ''}</button>`; }).join('')}</div>
+    <p class="small muted" style="margin-top:14px">Aircraft list and totals from Boreal MX · updated ${new Date(S.feed.at).toLocaleString()}${S.feed.demo ? ' (sample data)' : ''}</p>`;
+  $$('[data-ac]').forEach(b => b.onclick = async () => { if (setup) { if (!await confirmBox(`Assign this iPad to <b>${esc(acOf(b.dataset.ac).reg)}</b>?`, 'Assign')) return; LS.set('home', b.dataset.ac); S.assign = false; } S.acId = b.dataset.ac; S.tab = 'log'; save(); render(); });
+  $('#reassign') && ($('#reassign').onclick = () => { S.assign = true; render(); });
+}
+
+/* the page, laid out like the paper log; tap a line to open it */
+function pageTable(pg, ac) {
+  const { after } = runTotals(pg, ac), twin = isTwin(ac), P = engPositions(ac), sum = pageSum(pg, ac), E = ac.engines;
+  const nm = (p, k) => { const e = E.find(x => x.pos === p) || E[0]; return k === 'ng' ? e.ngName : e.npName; };
+  const ngH = (E[0] || {}).ngName || 'NG', npH = (E[0] || {}).npName || 'NP';
+  const rowspan = twin ? ` rowspan="${P.length}"` : '';
+  const head = `<tr><th rowspan="2">DATE</th><th rowspan="2">DEPARTURE /<br>DESTINATION</th><th rowspan="2">CREW</th><th rowspan="2">UP<br>TIME</th><th rowspan="2">DOWN<br>TIME</th><th rowspan="2">FLIGHT<br>TIME</th><th rowspan="2">AIR<br>TIME</th><th rowspan="2">TOTAL AIR TIME<br>SINCE MFR</th>${twin ? '<th rowspan="2">ENG</th>' : ''}<th>${ngH}</th><th>${ngH}</th><th>${npH}</th><th>${npH}</th><th colspan="2">LANDINGS</th><th colspan="2">SLINGS</th><th rowspan="2">W&amp;B</th><th rowspan="2">CRD</th><th rowspan="2">SIGNATURE /<br>LICENCE</th><th rowspan="2" class="stc"></th></tr>
+    <tr><th>FOR THE DAY</th><th>CYCLES TOTAL</th><th>FOR THE DAY</th><th>CYCLES TOTAL</th><th>DAY</th><th>TOTAL</th><th>DAY</th><th>TOTAL</th></tr>`;
+  const bf = pg.bf;
+  const bfRows = P.map((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {};
+    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="7"${rowspan} style="text-align:right">TOTAL BROUGHT FORWARD →</td><td${rowspan}>${fH(bf.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td></td><td>${fC(e.ng)}</td><td></td><td>${fC(e.np)}</td>${i ? '' : `<td${rowspan}></td><td${rowspan}>${fC(bf.land)}</td><td${rowspan}></td><td${rowspan}>${fC(bf.sling)}</td><td colspan="4"${rowspan}></td>`}</tr>`; }).join('');
+  const lines = pg.lines.map((L, n) => { const a = after[n], st = lineStatus(L);
+    return P.map((p, i) => { const k = p || 1, d = L.e[k] || {};
+      return `<tr class="pick ${i ? 'sub' : ''}" data-line="${L.id}">${i ? '' : `<td${rowspan}>${esc(fD(L.date))}</td><td class="l"${rowspan}>${esc(L.from)}${L.to ? ' – ' + esc(L.to) : ''}</td><td class="l"${rowspan}>${esc(L.crew)}</td><td${rowspan}>${esc(L.up)}</td><td${rowspan}>${esc(L.down)}</td><td${rowspan}>${has(L.flight) ? fH(L.flight) : ''}</td><td${rowspan}>${has(L.air) ? fH(L.air) : ''}</td><td${rowspan}><b>${fH(a.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${has(d.ng) ? fC(d.ng) : ''}</td><td>${fC(a.e[k].ng)}</td><td>${has(d.np) ? fC(d.np) : ''}</td><td>${fC(a.e[k].np)}</td>${i ? '' : `<td${rowspan}>${has(L.land) ? fC(L.land) : ''}</td><td${rowspan}>${fC(a.land)}</td><td${rowspan}>${has(L.sling) ? fC(L.sling) : ''}</td><td${rowspan}>${fC(a.sling)}</td><td${rowspan}>${esc(L.wb)}</td><td${rowspan}>${esc(L.crd)}</td><td${rowspan}>${L.sig ? `<span class="small">${sigTxt(L.sig)}<br>${sigWhen(L.sig)}</span>` : ''}</td><td class="stc"${rowspan}><span class="tag ${st}">${ST_TXT[st].split(' —')[0]}</span></td>`}</tr>`; }).join(''); }).join('');
+  const end = after.length ? after[after.length - 1] : pg.bf;
+  const tf = P.map((p, i) => { const k = p || 1;
+    return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="5"${rowspan} style="text-align:right">PAGE TOTAL / TRANSFER TO THE FOLLOWING PAGE →</td><td${rowspan}>${fH(sum.flight)}</td><td${rowspan}>${fH(sum.air)}</td><td${rowspan}>${fH(end.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${fC((sum.e[k] || {}).ng)}</td><td>${fC(((end.e || {})[k] || {}).ng)}</td><td>${fC((sum.e[k] || {}).np)}</td><td>${fC(((end.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}>${fC(sum.land)}</td><td${rowspan}>${fC(end.land)}</td><td${rowspan}>${fC(sum.sling)}</td><td${rowspan}>${fC(end.sling)}</td><td colspan="4"${rowspan}></td>`}</tr>`; }).join('');
+  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${bfRows}${lines || `<tr><td colspan="${twin ? 21 : 20}" class="muted" style="padding:14px">No line on this page yet — tap “＋ New line”.</td></tr>`}${tf}</tbody></table></div>`;
+}
+
+function renderLog() {
+  const ac = acOf(S.acId), pg = curPage(ac), twin = isTwin(ac);
+  const full = pg.lines.length >= LINES_PER_PAGE;
+  const pwDue = ac.lastPower ? `Last power check ${fD(ac.lastPower.date)} at ${fH(ac.lastPower.hrs)} h${ac.lastPower.dueHrs ? ` · next due by <b>${fH(ac.lastPower.dueHrs)}</b> h` : ''}` : 'No power check on record';
+  const home = LS.get('home', null);
+  $('#main').innerHTML = `<div class="bar" style="margin-bottom:8px"><label class="f" style="flex:0 0 220px">Aircraft<select id="acSel">${(S.feed.aircraft || []).map(a => `<option value="${a.id}" ${a.id === ac.id ? 'selected' : ''}>${esc(a.reg)} · ${esc(a.type)}${a.id === home ? ' (this iPad)' : ''}</option>`).join('')}</select></label></div>
+    ${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
+    <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">${esc(ac.reg)} <span class="muted" style="font-weight:500;font-size:16px">${esc(ac.type)} · ${esc(ac.book)} · log book # ${esc(ac.logBook)} · page Nº <b>${pg.no}</b></span></h1></div>
+    ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
+    <div class="bar" style="margin-bottom:10px"><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn" id="npc">⚙ Power check</button><button class="btn" id="ndf">⚠ Defect / AWC entry</button><button class="btn" id="pdf">🖨 PDF / print page</button><div class="sp"></div>${full ? '<button class="btn navy" id="np">Start next page →</button>' : `<span class="small muted">${pg.lines.length} / ${LINES_PER_PAGE} lines</span>`}</div>
+    <div class="card" style="padding:8px">${pageTable(pg, ac)}</div>
+    <div class="grid g2">
+      <div class="card"><h2>⚙ Power check</h2><div class="small muted" style="margin-bottom:8px">${pwDue}</div>${pg.power.length ? powerTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}</div>
+      <div class="card"><h2>⚠ Defects / AWC — page ${pg.no}</h2>${pg.defects.length ? `<table class="fc"><thead><tr><th>Date</th><th>Ref</th><th>Defect / entry</th><th></th></tr></thead><tbody>${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${esc(d.desc)}</td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
+        <div class="small muted" style="margin-top:8px">Defects are numbered with the page number followed by “-” and 1, 2, 3…</div></div></div>
+    ${(() => { const old = Object.values(S.pages).filter(p => p.acId === ac.id && p.closed).sort((a, b) => b.no - a.no); return old.length ? `<div class="card"><h2>📁 Past pages saved on this iPad</h2><div class="bar">${old.map(p => `<button class="btn sm" data-old="${p.id}">🖨 Page ${p.no} · ${esc(fD((p.lines[0] || {}).date))}${p.lines.length > 1 ? ' – ' + esc(fD(p.lines[p.lines.length - 1].date)) : ''}</button>`).join('')}</div></div>` : ''; })()}`;
+  $('#nl') && ($('#nl').onclick = () => lineForm(ac, pg));
+  $('#acSel').onchange = e => { S.acId = e.target.value; save(); render(); };
+  $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
+  $('#npc').onclick = () => powerForm(ac, pg);
+  $('#pdf').onclick = () => printPage(pg, ac);
+  $$('[data-old]').forEach(b => b.onclick = () => printPage(S.pages[b.dataset.old], ac));
+  $('#ndf').onclick = () => defectForm(ac, pg);
+  $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { pg.closed = nowIso(); save(); render(); } });
+  $$('[data-line]').forEach(r => r.onclick = () => lineForm(ac, pg, pg.lines.find(L => L.id === r.dataset.line)));
+  $$('[data-def]').forEach(r => r.onclick = () => defectForm(ac, pg, pg.defects.find(d => d.id === r.dataset.def)));
+  $$('[data-pw]').forEach(r => r.onclick = () => powerForm(ac, pg, pg.power.find(d => d.id === r.dataset.pw)));
+}
+
+/* ---------- locations: Operations' list from Boreal MX + the ones typed on this iPad ---------- */
+const locFind = c => { c = String(c || '').trim().toUpperCase(); return c ? locList().find(l => { const k = l.code.toUpperCase(); return k === c || (k.length === 4 && k[0] === 'C' && k.slice(1) === c) || l.name.toUpperCase() === c; }) : null; };   // YMM finds CYMM
+function locList() { const ops = S.feed.locations || [], seen = new Set(ops.map(l => l.code.toUpperCase()));
+  const mine = LS.get('locs', []).filter(c => !seen.has(c)).map(c => ({ code: c, name: 'Typed on this iPad', kind: '' }));
+  return ops.concat(mine); }
+function locRemember(...cs) { const mine = LS.get('locs', []); cs.forEach(c => { c = String(c || '').trim().toUpperCase(); if (c && !locFind(c) && !mine.includes(c)) mine.unshift(c); }); LS.set('locs', mine.slice(0, 40)); }
+
+/* ---------- a log line (one day / one flight sequence) ---------- */
+const hhmm = s => { const m = String(s || '').replace(/\D/g, ''); if (m.length < 3) return null; const h = +m.slice(0, m.length - 2), mi = +m.slice(-2); return h < 24 && mi < 60 ? h * 60 + mi : null; };
+function lineForm(ac, pg, L0) {
+  const twin = isTwin(ac), P = engPositions(ac), locked = L0 && L0.sentAt && !L0.returned;
+  const idx = L0 ? pg.lines.indexOf(L0) : pg.lines.length;
+  const before = idx ? runTotals(pg, ac).after[idx - 1] : pg.bf;
+  const prev = pg.lines[pg.lines.length - 1];
+  const L = L0 ? JSON.parse(JSON.stringify(L0)) : { id: uid(), date: today(), from: prev ? prev.to : '', to: '', crew: S.pilot.name, up: '', down: '', flight: '', air: '', e: {}, land: '', sling: '', wb: ac.wb || '', crd: '' };
+  const engBox = p => { const k = p || 1, e = ac.engines.find(x => x.pos === p) || ac.engines[0], d = L.e[k] || {};
+    return `<div class="eng"><div class="h">${twin ? `Engine #${k} — ${esc(e.label)}` : 'Engine'} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(e.sn)}</span></div>
+      <div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked })}${nfld(`${esc(e.npName)} for the day`, `np${k}`, d.np, { ro: locked })}</div>
+      <div class="grid g2"><div class="tot" data-tot="ng${k}"></div><div class="tot" data-tot="np${k}"></div></div></div>`; };
+  modal(`<div class="bar"><h2 style="margin:0">${L0 ? 'Log line' : 'New log line'} — ${esc(ac.reg)} · page ${pg.no}</h2><div class="sp"></div>${L0 ? `<span class="tag ${lineStatus(L0)}">${ST_TXT[lineStatus(L0)]}</span>` : ''}</div>
+    ${L0 && L0.returned ? `<div class="warnbox" style="margin-top:8px"><b>Returned by the office:</b> ${esc(L0.returned.reason)}</div>` : ''}
+    ${locked ? '<div class="okbox" style="margin-top:8px">Sent to the office — it can no longer be changed here. Ask maintenance if a correction is needed.</div>' : ''}
+    <h3 style="margin-top:14px">Flight</h3>
+    <div class="grid g3">${fld('Date', 'date', L.date, { type: 'date', ro: locked })}${fld('Departure', 'from', L.from, { ph: 'Pick or type', ro: locked, list: 'dlloc' })}${fld('Destination', 'to', L.to, { ph: 'Pick or type', ro: locked, list: 'dlloc' })}</div>
+    <div class="grid g3" style="margin-top:2px"><div></div><div class="tot" data-loc="from"></div><div class="tot" data-loc="to"></div></div>
+    <datalist id="dlloc">${locList().map(l => `<option value="${esc(l.code)}">${esc(l.name)}${l.kind ? ' · ' + esc(l.kind) : ''}</option>`).join('')}</datalist>
+    <div class="grid" style="margin-top:10px">${fld('Crew', 'crew', L.crew, { ro: locked })}</div>
+    <h3 style="margin-top:14px">Record of time</h3>
+    <div class="grid g4">${fld('Up time', 'up', L.up, { inputmode: 'numeric', ph: '0930', max: 5, ro: locked })}${fld('Down time', 'down', L.down, { inputmode: 'numeric', ph: '1715', max: 5, ro: locked })}${nfld('Flight time', 'flight', L.flight, { ph: '0.0', ro: locked })}${nfld('Air time', 'air', L.air, { ph: '0.0', ro: locked })}</div>
+    <div class="tot" id="ttafTot" style="font-size:14px;margin-top:6px"></div>
+    <h3 style="margin-top:14px">Cycles${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
+    <div class="grid ${twin ? 'g2' : ''}">${P.map(engBox).join('')}</div>
+    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}${fld('W&amp;B', 'wb', L.wb, { ro: locked })}${fld('CRD', 'crd', L.crd, { ro: locked })}</div>
+    <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
+    <div id="lwarn" style="margin-top:10px"></div>
+    <div class="bar" style="margin-top:16px">${L0 && !L0.sentAt && idx === pg.lines.length - 1 ? '<button class="btn danger" data-del>Delete line</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✍ Sign line</button>`}</div>`, (b, close) => {
+    const v = k => ($(`[data-k="${k}"]`, b) || {}).value;
+    const upd = () => {
+      $('#ttafTot', b).innerHTML = `Total air time since manufacture: ${fH(before.ttaf)} + ${fH(num(v('air')))} = <b>${fH(num(before.ttaf) + num(v('air')))}</b>`;
+      for (const p of P) { const k = p || 1, bb = (before.e || {})[k] || {};
+        $(`[data-tot="ng${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.ng) + num(v('ng' + k)))}</b>`; $(`[data-tot="np${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.np) + num(v('np' + k)))}</b>`; }
+      $('[data-tot=land]', b).innerHTML = `Total <b>${fC(num(before.land) + num(v('land')))}</b>`; $('[data-tot=sling]', b).innerHTML = `Total <b>${fC(num(before.sling) + num(v('sling')))}</b>`;
+      ['from', 'to'].forEach(k => { const c = v(k).trim(), l = locFind(c); $(`[data-loc="${k}"]`, b).innerHTML = !c ? '' : l ? esc(l.name) : '<span style="color:var(--warn)">Not on the Operations list — sent as typed</span>'; });
+      const w = []; const u = hhmm(v('up')), dn = hhmm(v('down'));
+      if (has(v('flight')) && has(v('air')) && num(v('air')) > num(v('flight'))) w.push('Air time is more than the flight time.');
+      if (u != null && dn != null && dn > u && has(v('flight')) && num(v('flight')) > (dn - u) / 60 + 0.05) w.push('Flight time is more than the time between up and down.');
+      if (num(v('air')) > 0 && !has(v('land'))) w.push('No landings entered.');
+      for (const p of P) { const k = p || 1; if (num(v('air')) > 0 && !has(v('ng' + k))) w.push(`No ${twin ? `#${k} ` : ''}NG cycles entered.`); }
+      $('#lwarn', b).innerHTML = w.length ? `<div class="warnbox">⚠ ${w.join('<br>⚠ ')}</div>` : '';
+    };
+    b.addEventListener('input', upd); upd();
+    const read = () => { const r = Object.assign(L, { date: v('date'), from: v('from').trim().toUpperCase(), to: v('to').trim().toUpperCase(), crew: v('crew').trim(), up: v('up').trim(), down: v('down').trim(), flight: v('flight').trim(), air: v('air').trim(), land: v('land').trim(), sling: v('sling').trim(), wb: v('wb').trim(), crd: v('crd').trim(), e: {} });
+      for (const p of P) { const k = p || 1; r.e[k] = { ng: v('ng' + k).trim(), np: v('np' + k).trim() }; } return r; };
+    const check = r => { if (!r.date) return 'Enter the date'; if (r.date > today()) return "The date can't be in the future"; if (!has(r.air)) return 'Enter the air time'; if (num(r.air) < 0 || num(r.air) > 24) return 'Air time must be between 0 and 24'; if (has(r.flight) && num(r.flight) < num(r.air)) return 'Flight time is less than the air time';
+      if ([r.land, r.sling, ...Object.values(r.e).flatMap(x => [x.ng, x.np])].some(x => has(x) && num(x) < 0)) return 'Cycles cannot be negative'; return null; };
+    const store = r => { locRemember(r.from, r.to); if (L0) { delete r.returned; pg.lines[idx] = r; } else pg.lines.push(r); save(); };
+    $('[data-x]', b).onclick = close;
+    $('[data-sv]', b) && ($('[data-sv]', b).onclick = () => { const r = read(); delete r.sig; store(r); close(); render(); toast('Draft saved on this iPad'); });
+    $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => { const r = read(), e = check(r); if (e) return toast(e, true);
+      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { r.sig = sig; delete r.sentAt; store(r); close(); render(); toast('Line signed — it will be sent to the office'); trySend(); }); });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this line?', 'Delete')) { pg.lines.splice(idx, 1); save(); close(); render(); } });
+  });
+}
+
+/* ---------- power check: one row per engine (#1 L/H, then #2 R/H) ---------- */
+const PW_F = [['palt', 'P. ALT'], ['oat', 'OAT'], ['nr', 'NR'], ['tq', 'TQ'], ['ng', 'NG'], ['dng', 'Δ NG'], ['t4', 'T4'], ['t4m', 'T4 margin'], ['t4r', 'Result'], ['tqm', 'TQ margin'], ['tqr', 'Result'], ['bv', 'BV pos'], ['flt', 'Filter inst.']];
+function powerTable(pg, ac) {
+  return `<div class="paper"><table class="log" style="min-width:820px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${PW_F.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${pg.power.map(pw => pw.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-pw="${pw.id}">${i ? '' : `<td rowspan="${pw.rows.length}">${esc(fD(pw.date))}</td><td rowspan="${pw.rows.length}">${esc(pw.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${PW_F.map(([k]) => `<td>${esc(r[k])}</td>`).join('')}${i ? '' : `<td rowspan="${pw.rows.length}"><span class="tag ${lineStatus(pw)}">${ST_TXT[lineStatus(pw)].split(' —')[0]}</span></td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
+}
+function powerForm(ac, pg, pw0) {
+  const twin = isTwin(ac), locked = pw0 && pw0.sentAt && !pw0.returned;
+  const tt = runTotals(pg, ac).end.ttaf;
+  const pw = pw0 ? JSON.parse(JSON.stringify(pw0)) : { id: uid(), date: today(), hrs: fH(tt), rows: ac.engines.map(e => ({ pos: e.pos, label: twin ? `#${e.pos} ${e.label}` : 'Engine', sn: e.sn })) };
+  const sel = (k, v) => `<label class="f">${k === 't4r' ? 'T4 result' : 'TQ result'}<select data-k="${k}" ${locked ? 'disabled' : ''}><option value=""></option>${['PASS', 'FAIL'].map(o => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+  modal(`<h2>Power check — ${esc(ac.reg)}</h2>${twin ? '<div class="small muted" style="margin-bottom:8px">One row per engine: #1 L/H engine first, #2 R/H engine second.</div>' : ''}
+    <div class="grid g2">${fld('Date performed', 'date', pw.date, { type: 'date', ro: locked })}${nfld('Hours (TTAF)', 'hrs', pw.hrs, { ro: locked })}</div>
+    ${pw.rows.map((r, i) => `<div class="eng" data-row="${i}" style="margin-top:10px"><div class="h">${esc(r.label)} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(r.sn)}</span>${twin ? `<label class="chk" style="float:right;font-weight:500;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="skip" ${r.skip ? 'checked' : ''} ${locked ? 'disabled' : ''}> not done today</label>` : ''}</div>
+      <div class="grid g4">${PW_F.filter(([k]) => !['t4r', 'tqr'].includes(k)).map(([k, l]) => nfld(l, k, r[k], { ro: locked, inputmode: ['bv', 'flt'].includes(k) ? 'text' : 'decimal' })).join('')}${sel('t4r', r.t4r)}${sel('tqr', r.tqr)}</div></div>`).join('')}
+    <div class="bar" style="margin-top:16px">${pw0 && !pw0.sentAt ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign power check</button>'}</div>`, (b, close) => {
+    $('[data-x]', b).onclick = close;
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this power check?', 'Delete')) { pg.power = pg.power.filter(x => x.id !== pw.id); save(); close(); render(); } });
+    $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
+      pw.date = $('[data-k=date]', b).value; pw.hrs = $('[data-k=hrs]', b).value;
+      $$('[data-row]', b).forEach(el => { const r = pw.rows[+el.dataset.row]; PW_F.forEach(([k]) => r[k] = ($(`[data-k="${k}"]`, el) || {}).value || ''); const s = $('[data-k=skip]', el); r.skip = !!(s && s.checked); });
+      const done = pw.rows.filter(r => !r.skip); if (!done.length) return toast('Enter at least one engine', true);
+      if (done.some(r => !r.t4r || !r.tqr)) return toast('Enter the T4 and TQ result for each engine checked', true);
+      signBox(`Sign power check — ${ac.reg}`, sig => { pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); });
+    });
+  });
+}
+
+/* ---------- defect / AWC entry (numbered page-1, page-2 …) ---------- */
+function defectForm(ac, pg, d0) {
+  const locked = d0 && d0.sentAt && !d0.returned;
+  const d = d0 ? JSON.parse(JSON.stringify(d0)) : { id: uid(), date: today(), ref: `${pg.no}-${pg.defects.length + 1}`, desc: '' };
+  modal(`<h2>${d0 ? 'Defect / entry' : 'New defect / AWC entry'} — ${esc(ac.reg)}</h2>
+    <div class="grid g2">${fld('Date', 'date', d.date, { type: 'date', ro: locked })}${fld('Ref', 'ref', d.ref, { ro: true })}</div>
+    <label class="f" style="margin-top:10px">Defect / entry<textarea data-k="desc" ${locked ? 'readonly' : ''} placeholder="Describe the defect, or the daily entry (e.g. AWC + AD/ASB Ref. # …)">${esc(d.desc)}</textarea></label>
+    ${pg.defects.length && !d0 ? `<div class="bar" style="margin-top:6px"><button class="btn sm" data-same>Same as last entry</button></div>` : ''}
+    <div class="small muted" style="margin-top:8px">Maintenance fills in the rectification and certification in Boreal MX.</div>
+    <div class="bar" style="margin-top:16px">${d0 && !d0.sentAt ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign entry</button>'}</div>`, (b, close) => {
+    $('[data-x]', b).onclick = close;
+    $('[data-same]', b) && ($('[data-same]', b).onclick = () => { $('[data-k=desc]', b).value = pg.defects[pg.defects.length - 1].desc; });
+    $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this entry?', 'Delete')) { pg.defects = pg.defects.filter(x => x.id !== d.id); pg.defects.forEach((x, i) => x.ref = `${pg.no}-${i + 1}`); save(); close(); render(); } });
+    $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => { d.date = $('[data-k=date]', b).value; d.desc = $('[data-k=desc]', b).value.trim(); if (!d.desc) return toast('Enter the defect or entry', true);
+      signBox(`Sign entry ${d.ref}`, sig => { d.sig = sig; delete d.sentAt; delete d.returned; const i = pg.defects.findIndex(x => x.id === d.id); i < 0 ? pg.defects.push(d) : pg.defects[i] = d; save(); close(); render(); toast('Entry signed'); trySend(); }); });
+  });
+}
+
+
+/* ---------- hard copy: the page as a PDF, laid out like the paper log ---------- */
+function printPage(pg, ac) {
+  const sigCell = x => x && x.sig ? `${sigTxt(x.sig)} · signed by password ${sigWhen(x.sig)}` : '';
+  $('#prt').innerHTML = `<div class="ph"><b>PHOENIX HELI-FLIGHT</b><b>${esc(ac.book)}</b><span>A/C REG <b>${esc(ac.reg)}</b></span><span>LOG BOOK # <b>${esc(ac.logBook)}</b></span><span>PAGE Nº <b>${pg.no}</b></span></div>
+    ${pageTable(pg, ac)}
+    <h4>POWER CHECK</h4>${pg.power.length ? powerTable(pg, ac).replace('<th></th>', '<th>Signature</th>').replace(/<td rowspan="(\d+)"><span class="tag[^<]*<\/span><\/td>/g, (m, n) => `<td rowspan="${n}"></td>`) : '<div>None on this page.</div>'}
+    ${pg.power.map(pw => `<div class="small">Power check ${esc(fD(pw.date))} signed: ${sigCell(pw)}</div>`).join('')}
+    <h4>DEFECTS / AWC — numbered ${pg.no}-1, ${pg.no}-2 …</h4>
+    <table class="log" style="min-width:0"><thead><tr><th style="width:70px">DATE</th><th style="width:70px">REF</th><th>DEFECT / ENTRY</th><th style="width:230px">SIGNATURE</th></tr></thead><tbody>
+    ${pg.defects.map(d => `<tr><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td class="l">${esc(d.desc)}</td><td>${sigCell(d)}</td></tr>`).join('') || '<tr><td colspan="4">None on this page.</td></tr>'}</tbody></table>
+    <div class="ft"><span>Pilot copy — generated on the iPad ${new Date().toLocaleString()} by ${esc(S.pilot.name)}</span><span>${pg.closed ? 'Page closed ' + esc(fD(pg.closed.slice(0, 10))) : 'Page still open'}</span></div>`;
+  const t = document.title; document.title = `${ac.reg} Journey Log page ${pg.no}`;
+  setTimeout(() => { window.print(); document.title = t; }, 50);
+}
+
+/* ---------- forecast (read-only, from Boreal MX) ---------- */
+function renderForecast() {
+  const ac = acOf(S.acId), pg = curPage(ac), tt = runTotals(pg, ac).end.ttaf;
+  const rows = (ac.forecast || []).map(f => ({ ...f, rem: has(f.dueH) ? num(f.dueH) - tt : null, days: f.dueD ? Math.round((new Date(f.dueD) - new Date(today())) / 864e5) : null }))
+    .map(f => ({ ...f, st: (f.rem != null && f.rem <= 0) || (f.days != null && f.days < 0) ? 'over' : (f.rem != null && f.rem <= 10) || (f.days != null && f.days <= 14) ? 'warn' : 'ok' }))
+    .sort((a, b) => (a.rem ?? 1e9) - (b.rem ?? 1e9));
+  $('#main').innerHTML = `<h1>Forecast — ${esc(ac.reg)}</h1><div class="card"><div class="small muted" style="margin-bottom:8px">${(() => { const pend = pg.lines.filter(L => !L.posted).length; return pend ? `<b style="color:var(--warn)">Provisional</b> — includes ${pend} line(s) not yet posted by maintenance. Remaining hours use TTAF <b>${fH(tt)}</b> h; the recorded TTAF in Boreal MX stays <b>${fH(ac.postedTtaf != null ? ac.postedTtaf : pg.bf.ttaf)}</b> h until the office reviews and posts the lines.` : `Recorded TTAF in Boreal MX: <b>${fH(tt)}</b> h — everything is posted.`; })()} Read only — from Boreal MX, ${new Date(S.feed.at).toLocaleString()}.</div>
+    <table class="fc"><thead><tr><th>Item</th><th>Ref</th><th class="r">Due at (h)</th><th class="r">Remaining (h)</th><th>Due date</th><th class="r">Days</th></tr></thead><tbody>
+    ${rows.map(f => `<tr><td class="${f.st !== 'ok' ? 'st-' + f.st : ''}">${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}</td><td>${esc(f.ref)}</td><td class="r">${has(f.dueH) ? fH(f.dueH) : ''}</td><td class="r ${f.st !== 'ok' && f.rem != null ? 'st-' + f.st : ''}">${f.rem != null ? fH(f.rem) : ''}</td><td>${esc(fD(f.dueD))}</td><td class="r">${f.days ?? ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing on the forecast.</td></tr>'}</tbody></table></div>`;
+}
+
+/* ---------- send to Boreal MX ---------- */
+function outItems() { const out = []; for (const pg of Object.values(S.pages)) { const ac = acOf(pg.acId); if (!ac) continue;
+  pg.lines.forEach(x => out.push({ kind: 'line', pg, ac, x })); pg.power.forEach(x => out.push({ kind: 'power', pg, ac, x })); pg.defects.forEach(x => out.push({ kind: 'defect', pg, ac, x })); } return out; }
+const itemTxt = o => o.kind === 'line' ? `Log line ${fD(o.x.date)} · ${o.x.from}${o.x.to ? '–' + o.x.to : ''} · air ${fH(o.x.air)}` : o.kind === 'power' ? `Power check ${fD(o.x.date)}` : `Defect ${o.x.ref} · ${o.x.desc.slice(0, 60)}`;
+function renderOutbox() {
+  const all = outItems().filter(o => o.x.sig), wait = all.filter(o => !o.x.sentAt), done = all.filter(o => o.x.sentAt).sort((a, b) => String(b.x.sentAt).localeCompare(a.x.sentAt)).slice(0, 30);
+  $('#main').innerHTML = `<h1>Send to the office</h1>
+    <div class="card"><div class="bar"><h2 style="margin:0">Waiting to send (${wait.length})</h2><div class="sp"></div><button class="btn pri" id="snd" ${wait.length ? '' : 'disabled'}>📤 Send now</button></div>
+    <div class="small muted" style="margin:6px 0 10px">Signed entries are sent automatically as soon as the iPad has a connection.${(S.feed.pdfEmail || {}).to && S.feed.pdfEmail.to.length ? ` A PDF copy is emailed ${S.feed.pdfEmail.when === 'page' ? 'when each page is finished' : 'every time a line is signed'} to ${S.feed.pdfEmail.to.map(esc).join(', ')}.` : ''}${DEMO ? ' <b>Demo mode:</b> sending is simulated.' : ''}</div>
+    ${wait.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</div>`).join('') || '<div class="muted">Nothing waiting.</div>'}</div>
+    <div class="card"><h2>Sent</h2>${done.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)" class="bar"><span><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span></div>`).join('') || '<div class="muted">Nothing sent yet.</div>'}</div>`;
+  $('#snd') && ($('#snd').onclick = () => trySend(true));
+}
+// what Boreal MX receives: shaped like a Boreal MX flight-log entry so the office can post it with one click
+function payload(o) {
+  const base = { kind: o.kind, id: o.x.id, ac_id: o.ac.id, reg: o.ac.reg, page: o.pg.no, pilot: S.pilot.name, licence: S.pilot.licence };
+  if (o.kind === 'line') { const L = o.x;
+    return Object.assign(base, { date: L.date, data: { from: L.from, to: L.to, crew: L.crew, up: L.up, down: L.down, flight: num(L.flight), air: num(L.air), land: num(L.land), sling: num(L.sling), wb: L.wb, crd: L.crd,
+      newLocations: [L.from, L.to].filter(c => c && !(S.feed.locations || []).some(l => l.code.toUpperCase() === c)), engines: engPositions(o.ac).map(p => ({ pos: p, ng: num((L.e[p || 1] || {}).ng), np: num((L.e[p || 1] || {}).np) })), sig: L.sig } }); }
+  return Object.assign(base, { date: o.x.date, data: o.x });
+}
+let sending = false;
+async function trySend(manual) {
+  if (sending) return; const wait = outItems().filter(o => o.x.sig && !o.x.sentAt); if (!wait.length) return;
+  if (!navigator.onLine) { if (manual) toast('No connection — the entries stay on the iPad and go out automatically later', true); return; }
+  sending = true;
+  try {
+    if (DEMO) await new Promise(r => setTimeout(r, 500));
+    else { const t = await tokenOk(); if (!t) throw new Error('sign in again with a connection');
+      const r = await fetch(API('/rest/v1/jl_entries?on_conflict=id'), { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(wait.map(payload)) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('Boreal MX ' + r.status)); }
+      fetch(API('/functions/v1/' + CFG.fn), { method: 'POST', headers: { apikey: CFG.key, Authorization: 'Bearer ' + t, 'x-inv-token': t, 'Content-Type': 'application/json' }, body: '{"action":"notify"}' }).catch(() => { });   // PDF copy by e-mail (server)
+    }
+    const at = nowIso(); wait.forEach(o => o.x.sentAt = at); save(); if (manual || S.tab === 'out') toast(`${wait.length} entr${wait.length > 1 ? 'ies' : 'y'} sent to the office`); render();
+  } catch (e) { if (manual) toast('Could not send: ' + e.message, true); }
+  finally { sending = false; }
+}
+
+/* ---------- connection ---------- */
+function netPill() { const on = navigator.onLine; const p = $('#net'); p.className = 'pill ' + (on ? 'on' : 'off'); $('span', p).textContent = DEMO ? (on ? 'Demo · online' : 'Demo · offline') : (on ? 'Online' : 'Offline — saved on iPad'); }
+addEventListener('online', () => { netPill(); trySend(); pullAll(); }); addEventListener('offline', netPill);
+setInterval(() => { trySend(); if (S.pilot) pullAll(); }, 60000);
+if (S.pilot) setTimeout(pullAll, 1500);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+netPill(); render();
+</script>
+</body>
+</html>
