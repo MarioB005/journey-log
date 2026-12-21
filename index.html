@@ -280,7 +280,7 @@ async function pullStatus() { if (DEMO || !navigator.onLine || !S.pilot) return 
   let rows; try { rows = await rest('jl_entries?select=id,status,reason,posted_at&order=updated_at.desc&limit=500'); } catch (e) { return false; }
   const by = new Map((rows || []).map(r => [r.id, r])); let ch = false;
   for (const o of outItems()) { const r = by.get(o.x.id); if (!r || !o.x.sentAt) continue;
-    if (r.status === 'posted' && !o.x.posted) { o.x.posted = r.posted_at || nowIso(); delete o.x.returned; ch = true; }
+    if (r.status === 'posted' && (!o.x.posted || (r.reason && o.x.result !== r.reason))) { o.x.posted = r.posted_at || nowIso(); if (r.reason) o.x.result = r.reason; delete o.x.returned; ch = true; }
     else if (r.status === 'returned' && !o.x.returned) { o.x.returned = { reason: r.reason || '', at: nowIso() }; ch = true; }
     else if (r.status === 'new' && o.x.returned) { delete o.x.returned; ch = true; } }
   if (ch) save(); return ch; }
@@ -302,7 +302,10 @@ async function checkPilot(id, pw) {
   return acct;
 }
 async function offlineOk(id, pw) { const acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase()); const v = acct && LS.get('verif', {})[acct.id]; return !!v && (await pwCheck(pw, 'jl:' + acct.id.toLowerCase() + ':' + v.n)) === v.h; }
-const sigTxt = g => g ? `✔ ${esc(g.name)} · ${esc(g.licence)}` : '';
+const sigTxt = g => g ? (g.ame ? `📤 ${esc(g.name)} · ${esc(g.licence)} — sent for AME review, not signed` : `✔ ${esc(g.name)} · ${esc(g.licence)}`) : '';
+// bleed valve checks (and power checks where the AME certifies): the pilot sends the readings without signing; the AME certifies in Boreal MX
+const ameTag = x => x.posted ? `<span class="tag ${/FAIL/i.test(x.result || '') ? 'ret' : 'posted'}">${/FAIL/i.test(x.result || '') ? '⛔ ' : '✓ '}${esc(x.result || 'Certified by the AME')}</span>` : x.returned ? '<span class="tag ret">Returned by the AME</span>' : x.sentAt ? '<span class="tag sent">⏳ Waiting for the AME</span>' : x.sig ? '<span class="tag signed">Waiting to send</span>' : '<span class="tag draft">Not sent</span>';
+const ameSend = () => ({ name: S.pilot.name, licence: S.pilot.licence, at: nowIso(), how: 'sent for AME review (not signed)', ame: true });
 const sigWhen = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 function signBox(title, cb) {
   modal(`<h2>${esc(title)}</h2><div class="okbox" style="margin-bottom:12px">Signing as <b>${esc(S.pilot.name)}</b> · licence ${esc(S.pilot.licence)}</div>
@@ -427,7 +430,7 @@ function renderLog() {
     <div class="card" style="padding:8px">${pageTable(pg, ac)}</div>
     <div class="card"><h2>⚠ Defects / AWC / configuration — page ${pg.no}</h2>${pg.defects.length ? `<table class="fc"><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th></th></tr></thead><tbody>${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
         <div class="small muted" style="margin-top:8px">Defects are numbered with the page number followed by “-” and 1, 2, 3…</div></div>
-    ${ac.bvOn ? `<div class="card"><h2>🌀 Bleed valve check</h2>${(pg.bvc || []).length ? bvTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}<div class="small muted" style="margin-top:6px">The pilot records Ng, OAT and the BV position; PASS / FAIL is entered by the AME in Boreal MX.</div></div>` : ''}
+    ${ac.bvOn ? `<div class="card"><h2>🌀 Bleed valve check</h2>${(pg.bvc || []).length ? bvTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}<div class="small muted" style="margin-top:6px">The pilot sends Ng, OAT and the BV position (not signed); the AME certifies PASS / FAIL in Boreal MX and it goes in the engine logbook.</div></div>` : ''}
     <div class="card"><h2>⚙ Power check</h2><div class="small muted" style="margin-bottom:8px">${pwDue}</div>${pg.power.length ? powerTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}</div>
     ${(() => { const old = Object.values(S.pages).filter(p => p.acId === ac.id && p.closed).sort((a, b) => b.no - a.no); return old.length ? `<div class="card"><h2>📁 Past pages saved on this iPad</h2><div class="bar">${old.map(p => `<button class="btn sm" data-old="${p.id}">🖨 Page ${p.no} · ${esc(fD((p.lines[0] || {}).date))}${p.lines.length > 1 ? ' – ' + esc(fD(p.lines[p.lines.length - 1].date)) : ''}</button>`).join('')}</div></div>` : ''; })()}`;
   $('#nl') && ($('#nl').onclick = () => lineForm(ac, pg));
@@ -520,7 +523,7 @@ function lineForm(ac, pg, L0) {
 /* ---------- bleed valve check (AS350 B2 …): Ng, OAT, BV position per engine — PASS / FAIL by the AME in Boreal MX ---------- */
 const BV_F = [['ng', 'Ng (%)'], ['oat', 'OAT (°C)'], ['bvpos', 'BV position']];
 function bvTable(pg, ac) {
-  return `<div class="paper"><table class="log" style="min-width:600px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${BV_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Result (AME)</th><th></th></tr></thead><tbody>${(pg.bvc || []).map(bv => bv.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-bv="${bv.id}">${i ? '' : `<td rowspan="${bv.rows.length}">${esc(fD(bv.date))}</td><td rowspan="${bv.rows.length}">${esc(bv.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${BV_F.map(([k]) => `<td>${esc(r[k])}</td>`).join('')}<td class="small muted">by the AME</td>${i ? '' : `<td rowspan="${bv.rows.length}"><span class="tag ${lineStatus(bv)}">${ST_TXT[lineStatus(bv)].split(' —')[0]}</span></td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
+  return `<div class="paper"><table class="log" style="min-width:600px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${BV_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Result (AME)</th></tr></thead><tbody>${(pg.bvc || []).map(bv => bv.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-bv="${bv.id}">${i ? '' : `<td rowspan="${bv.rows.length}">${esc(fD(bv.date))}</td><td rowspan="${bv.rows.length}">${esc(bv.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${BV_F.map(([k]) => `<td>${esc(r[k])}</td>`).join('')}${i ? '' : `<td rowspan="${bv.rows.length}">${ameTag(bv)}</td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
 }
 function bvForm(ac, pg, b0) {
   const twin = isTwin(ac), locked = b0 && b0.sentAt && !b0.returned, tt = runTotals(pg, ac).end.ttaf;
@@ -528,9 +531,10 @@ function bvForm(ac, pg, b0) {
   modal(`<h2>🌀 Bleed valve check — ${esc(ac.reg)}</h2>${bv.returned ? `<div class="warnbox" style="margin-bottom:10px"><b>Returned by the office:</b> ${esc(bv.returned.reason)}</div>` : ''}
     <div class="grid g2">${fld('Date performed', 'date', bv.date, { type: 'date', ro: locked })}${nfld('Hours (TTAF)', 'hrs', bv.hrs, { ro: locked })}</div>
     ${bv.rows.map((r, i) => `<div class="eng" data-row="${i}" style="margin-top:10px"><div class="h">${esc(r.label)} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(r.sn)}</span>${twin ? `<label class="chk" style="float:right;font-weight:500;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="skip" ${r.skip ? 'checked' : ''} ${locked ? 'disabled' : ''}> not done today</label>` : ''}</div>
-      <div class="grid g3">${nfld('Ng (%)', 'ng', r.ng, { ro: locked })}${nfld('OAT (°C)', 'oat', r.oat, { ro: locked, inputmode: 'text' })}${fld('BV position', 'bvpos', r.bvpos, { ro: locked, ph: 'e.g. closed / 3 mm' })}</div></div>`).join('')}
-    <div class="small muted" style="margin-top:10px">PASS / FAIL is entered by the AME in Boreal MX — sign once the readings are in.</div>
-    <div class="bar" style="margin-top:16px">${b0 && (!b0.sentAt || (b0.returned && !b0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign bleed valve check</button>'}</div>`, (b, close) => {
+      <div class="grid g3">${nfld('Ng (%)', 'ng', r.ng, { ro: locked })}${nfld('OAT (°C)', 'oat', r.oat, { ro: locked, inputmode: 'text' })}<label class="f">BV position<select data-k="bvpos" ${locked ? 'disabled' : ''}><option value=""></option>${['Open', 'Closed'].map(o => `<option ${r.bvpos === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div></div>`).join('')}
+    ${bv.posted ? `<div class="okbox" style="margin-top:10px">${ameTag(bv)}</div>` : ''}
+    <div class="small muted" style="margin-top:10px">Send the readings to maintenance: the AME reviews them, certifies the check in Boreal MX and the result comes back here.</div>
+    <div class="bar" style="margin-top:16px">${b0 && (!b0.sentAt || (b0.returned && !b0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>📤 Send to maintenance</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this bleed valve check?', 'Delete')) { snap('Delete a bleed valve check'); pg.bvc = pg.bvc.filter(x => x.id !== bv.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
@@ -538,7 +542,7 @@ function bvForm(ac, pg, b0) {
       $$('[data-row]', b).forEach(el => { const r = bv.rows[+el.dataset.row]; BV_F.forEach(([k]) => r[k] = (($(`[data-k="${k}"]`, el) || {}).value || '').trim()); const sk = $('[data-k=skip]', el); r.skip = !!(sk && sk.checked); });
       const done = bv.rows.filter(r => !r.skip); if (!done.length) return toast('Enter at least one engine', true);
       if (done.some(r => !r.ng || !r.oat || !r.bvpos)) return toast('Enter the Ng, OAT and BV position for each engine checked', true);
-      signBox(`Sign bleed valve check — ${ac.reg}`, sig => { snap('Sign the bleed valve check'); bv.sig = sig; delete bv.sentAt; delete bv.returned; if (!pg.bvc) pg.bvc = []; const i = pg.bvc.findIndex(x => x.id === bv.id); i < 0 ? pg.bvc.push(bv) : pg.bvc[i] = bv; save(); close(); render(); toast('Bleed valve check signed — the AME enters PASS / FAIL'); trySend(); });
+      snap('Send the bleed valve check'); bv.sig = ameSend(); bv.ame = true; delete bv.sentAt; delete bv.returned; delete bv.posted; delete bv.result; if (!pg.bvc) pg.bvc = []; const i = pg.bvc.findIndex(x => x.id === bv.id); i < 0 ? pg.bvc.push(bv) : pg.bvc[i] = bv; save(); close(); render(); toast('Sent to maintenance — the AME certifies it in Boreal MX'); trySend();
     });
   });
 }
@@ -547,7 +551,7 @@ function bvForm(ac, pg, b0) {
 const pwFOf = ac => { const on = Array.isArray(ac.pwF) && ac.pwF.length ? ac.pwF : null; return PW_F.filter(([k]) => (!on || on.includes(k)) && !(ac.pwAme && ['t4r', 'tqr'].includes(k))); };
 const PW_F = [['palt', 'P. ALT'], ['oat', 'OAT'], ['nr', 'NR'], ['tq', 'TQ'], ['ng', 'NG'], ['dng', 'Δ NG'], ['t4', 'T4'], ['t4m', 'T4 margin'], ['t4r', 'Result'], ['tqm', 'TQ margin'], ['tqr', 'Result'], ['bv', 'BV pos'], ['flt', 'Filter inst.']];
 function powerTable(pg, ac) {
-  return `<div class="paper"><table class="log" style="min-width:820px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${pwFOf(ac).map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${pg.power.map(pw => pw.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-pw="${pw.id}">${i ? '' : `<td rowspan="${pw.rows.length}">${esc(fD(pw.date))}</td><td rowspan="${pw.rows.length}">${esc(pw.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${pwFOf(ac).map(([k]) => `<td>${esc(r[k])}</td>`).join('')}${i ? '' : `<td rowspan="${pw.rows.length}"><span class="tag ${lineStatus(pw)}">${ST_TXT[lineStatus(pw)].split(' —')[0]}</span></td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
+  return `<div class="paper"><table class="log" style="min-width:820px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${pwFOf(ac).map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${pg.power.map(pw => pw.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-pw="${pw.id}">${i ? '' : `<td rowspan="${pw.rows.length}">${esc(fD(pw.date))}</td><td rowspan="${pw.rows.length}">${esc(pw.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${pwFOf(ac).map(([k]) => `<td>${esc(r[k])}</td>`).join('')}${i ? '' : `<td rowspan="${pw.rows.length}">${pw.ame ? ameTag(pw) : `<span class="tag ${lineStatus(pw)}">${ST_TXT[lineStatus(pw)].split(' —')[0]}</span>`}</td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
 }
 function powerForm(ac, pg, pw0) {
   const twin = isTwin(ac), locked = pw0 && pw0.sentAt && !pw0.returned;
@@ -558,8 +562,8 @@ function powerForm(ac, pg, pw0) {
     <div class="grid g2">${fld('Date performed', 'date', pw.date, { type: 'date', ro: locked })}${nfld('Hours (TTAF)', 'hrs', pw.hrs, { ro: locked })}</div>
     ${pw.rows.map((r, i) => `<div class="eng" data-row="${i}" style="margin-top:10px"><div class="h">${esc(r.label)} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(r.sn)}</span>${twin ? `<label class="chk" style="float:right;font-weight:500;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="skip" ${r.skip ? 'checked' : ''} ${locked ? 'disabled' : ''}> not done today</label>` : ''}</div>
       <div class="grid g4">${pwFOf(ac).filter(([k]) => !['t4r', 'tqr'].includes(k)).map(([k, l]) => nfld(l, k, r[k], { ro: locked, inputmode: ['bv', 'flt'].includes(k) ? 'text' : 'decimal' })).join('')}${pwFOf(ac).some(([k]) => k === 't4r') ? sel('t4r', r.t4r) : ''}${pwFOf(ac).some(([k]) => k === 'tqr') ? sel('tqr', r.tqr) : ''}</div></div>`).join('')}
-    ${ac.pwAme ? '<div class="warnbox" style="margin-top:10px">The <b>T4 and TQ results</b> for this aircraft are entered by the <b>AME</b> — sign without them; maintenance is told to confirm.</div>' : ''}
-    <div class="bar" style="margin-top:16px">${pw0 && (!pw0.sentAt || (pw0.returned && !pw0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign power check</button>'}</div>`, (b, close) => {
+    ${ac.pwAme ? `${pw.posted ? `<div class="okbox" style="margin-top:10px">${ameTag(pw)}</div>` : ''}<div class="warnbox" style="margin-top:10px">On this aircraft the <b>AME certifies the power check</b>: send the readings to maintenance (no signature). The result comes back here.</div>` : ''}
+    <div class="bar" style="margin-top:16px">${pw0 && (!pw0.sentAt || (pw0.returned && !pw0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : ac.pwAme ? '<button class="btn pri" data-sg>📤 Send to maintenance</button>' : '<button class="btn pri" data-sg>✍ Sign power check</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this power check?', 'Delete')) { snap('Delete a power check'); pg.power = pg.power.filter(x => x.id !== pw.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
@@ -568,6 +572,7 @@ function powerForm(ac, pg, pw0) {
       const done = pw.rows.filter(r => !r.skip); if (!done.length) return toast('Enter at least one engine', true);
       const need = pwFOf(ac).map(([k]) => k).filter(k => k === 't4r' || k === 'tqr'); pw.ame = !!ac.pwAme;
       if (done.some(r => need.some(k => !r[k]))) return toast('Enter the T4 and TQ result for each engine checked', true);
+      if (ac.pwAme) { snap('Send the power check'); pw.sig = ameSend(); pw.ame = true; delete pw.sentAt; delete pw.returned; delete pw.posted; delete pw.result; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast('Power check sent to maintenance — the AME certifies it in Boreal MX'); trySend(); return; }
       signBox(`Sign power check — ${ac.reg}`, sig => { snap('Sign the power check'); pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); });
     });
   });
@@ -631,12 +636,12 @@ function fitPrint() {
   o.classList.add('fit'); o.style.setProperty('--sc', sc.toFixed(4)); o.style.setProperty('--tx', Math.ceil(h * sc) + 'px');
 }
 function printPage(pg, ac) {
-  const sigCell = x => x && x.sig ? `${sigTxt(x.sig)} · signed by password ${sigWhen(x.sig)}` : '';
+  const sigCell = x => x && x.sig ? (x.sig.ame ? `Sent for AME review by ${esc(x.sig.name)} (${esc(x.sig.licence)}) ${sigWhen(x.sig)}${x.posted ? ' — ' + esc(x.result || 'certified by the AME') : ' — waiting for the AME'}` : `${sigTxt(x.sig)} · signed by password ${sigWhen(x.sig)}`) : '';
   $('#prt').innerHTML = `<div class="prti"><div class="ph"><b>PHOENIX HELI-FLIGHT</b><b>${esc(ac.book)}</b><span>A/C REG <b>${esc(ac.reg)}</b></span><span>LOG BOOK # <b>${esc(ac.logBook)}</b></span><span>PAGE Nº <b>${pg.no}</b></span></div>
     ${pageTable(pg, ac)}
-    ${ac.bvOn && (pg.bvc || []).some(x => x.sig) ? `<h4>BLEED VALVE CHECK</h4>${bvTable(pg, ac).replace('<th></th>', '<th>Signature</th>').replace(/<td rowspan="(\d+)"><span class="tag[^<]*<\/span><\/td>/g, (m, n) => `<td rowspan="${n}"></td>`)}${pg.bvc.filter(x => x.sig).map(x => `<div class="small">Bleed valve check ${esc(fD(x.date))} signed: ${sigCell(x)}</div>`).join('')}` : ''}
+    ${ac.bvOn && (pg.bvc || []).some(x => x.sig) ? `<h4>BLEED VALVE CHECK</h4>${bvTable(pg, ac)}${pg.bvc.filter(x => x.sig).map(x => `<div class="small">Bleed valve check ${esc(fD(x.date))}: ${sigCell(x)}</div>`).join('')}` : ''}
     <h4>POWER CHECK</h4>${pg.power.length ? powerTable(pg, ac).replace('<th></th>', '<th>Signature</th>').replace(/<td rowspan="(\d+)"><span class="tag[^<]*<\/span><\/td>/g, (m, n) => `<td rowspan="${n}"></td>`) : '<div>None on this page.</div>'}
-    ${pg.power.map(pw => `<div class="small">Power check ${esc(fD(pw.date))} signed: ${sigCell(pw)}</div>`).join('')}
+    ${pg.power.map(pw => `<div class="small">Power check ${esc(fD(pw.date))}${pw.ame ? ':' : ' signed:'} ${sigCell(pw)}</div>`).join('')}
     ${(pg.tasks || []).some(t => t.sig) ? `<h4>PILOT TASKS DONE</h4><table class="log" style="min-width:0"><thead><tr><th style="width:70px">DATE</th><th>TASK</th><th style="width:70px">HOURS</th><th style="width:80px">W&amp;B REF. #</th><th style="width:230px">SIGNATURE</th></tr></thead><tbody>${pg.tasks.filter(t => t.sig).map(t => `<tr><td>${esc(fD(t.date))}</td><td class="l">${esc(t.name)}${t.remark ? ' — ' + esc(t.remark) : ''}</td><td>${esc(t.hrs)}</td><td>${esc(t.wb)}</td><td>${sigCell(t)}</td></tr>`).join('')}</tbody></table>` : ''}
     <h4>DEFECTS / AWC / CONFIGURATION — numbered ${pg.no}-1, ${pg.no}-2 …</h4>
     <table class="log" style="min-width:0"><thead><tr><th style="width:62px">DATE</th><th style="width:52px">REF</th><th>DEFECT / ENTRY — TO BE DONE</th><th>ACTION TAKEN</th><th style="width:200px">SIGNATURE</th></tr></thead><tbody>
@@ -664,7 +669,10 @@ function fcTable(ac, pg, rows, cls) {
   const local = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => p.defects || []).filter(d => d.sig && entType(d) === 'defect' && !d.posted);
   const dfs = (ac.defects || []).map(d => `<tr><td colspan="3"><b>#${esc(d.no)}</b> · ${esc(fD(d.date))} — ${esc(d.desc)}</td><td class="r"><span class="tag ${/defer/i.test(d.status || '') ? 'sent' : 'ret'}">${esc(d.status || 'Open')}</span></td></tr>`)
     .concat(local.map(d => `<tr><td colspan="3"><b>${esc(d.ref)}</b> · ${esc(fD(d.date))} — ${esc(d.desc)}</td><td class="r"><span class="tag signed">Not yet posted</span></td></tr>`));
-  return `<table class="fc fct"><colgroup><col><col style="width:170px"><col style="width:150px"><col style="width:120px"></colgroup><tbody>${body}
+  const wait = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => [...(p.power || []).map(x => ['⚙ Power check', x]), ...(p.bvc || []).map(x => ['🌀 Bleed valve check', x])]).filter(([, x]) => x.ame && x.sig && !x.posted)
+    .sort((a, b) => String(a[1].date).localeCompare(b[1].date));
+  const waitRows = wait.length ? `<tr class="sec"><th>⏳ Waiting for the AME to certify</th><th class="r">Done on</th><th class="r">Hours</th><th></th></tr>` + wait.map(([n, x]) => `<tr><td><b>${n}</b>${x.returned ? `<div class="small" style="color:var(--warn)">Returned: ${esc(x.returned.reason || '')} — open it on the page to redo it</div>` : ''}</td><td class="r">${esc(fD(x.date))}</td><td class="r">${esc(x.hrs)}</td><td class="r">${ameTag(x)}</td></tr>`).join('') : '';
+  return `<table class="fc fct"><colgroup><col><col style="width:170px"><col style="width:150px"><col style="width:190px"></colgroup><tbody>${waitRows}${body}
     <tr class="sec"><th colspan="4">Defects</th></tr>${dfs.join('') || '<tr><td colspan="4"><b style="color:var(--ok,#1e7b34)">✓ No defects</b></td></tr>'}</tbody></table>`;
 }
 function renderForecast() {
@@ -695,6 +703,9 @@ function renderForecast() {
 /* ---------- pilot tasks from the forecast: done, W&B Ref. #, signed ---------- */
 function taskCell(ac, f) {
   const t = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => (p.defects || []).concat(p.tasks || [])).filter(t => t.sig && t.itemId && t.itemId === f.id && t.date === today()).pop();
+  const pend = k => Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => p[k] || []).filter(w => w.ame && w.sig && !w.posted).pop();
+  if (/bleed\s*valve/i.test(f.name) && pend('bvc')) return ameTag(pend('bvc'));
+  if (/power\s*check/i.test(f.name) && pend('power')) return ameTag(pend('power'));
   if (/bleed\s*valve/i.test(f.name) && Object.values(S.pages).some(p => p.acId === ac.id && (p.bvc || []).some(w => w.sig && w.date === today()))) return '<span class="tag sent">✓ Done today</span>';
   if (/power\s*check/i.test(f.name) && Object.values(S.pages).some(p => p.acId === ac.id && p.power.some(w => w.sig && w.date === today()))) return '<span class="tag sent">✓ Done today</span>';
   return t ? `<span class="tag ${lineStatus(t)}" data-dk="${t.id}" style="cursor:pointer">✓ Done today${t.returned ? ' — returned' : ''}</span>` : `<button class="btn sm pri" data-tdo="${esc(String(f.id || f.name))}">✍ Done</button>`;
@@ -727,7 +738,7 @@ function renderOutbox() {
     <div class="card"><div class="bar"><h2 style="margin:0">Waiting to send (${wait.length})</h2><div class="sp"></div><button class="btn pri" id="snd" ${wait.length ? '' : 'disabled'}>📤 Send now</button></div>
     <div class="small muted" style="margin:6px 0 10px">Signed entries go to the office 2 minutes after signing (time to ↶ Undo a mistake), as soon as the iPad has a connection. “Send now” sends them right away.${(S.feed.pdfEmail || {}).to && S.feed.pdfEmail.to.length ? ` A PDF copy is emailed ${S.feed.pdfEmail.when === 'page' ? 'when each page is finished' : 'every time a line is signed'} to ${S.feed.pdfEmail.to.map(esc).join(', ')}.` : ''}${DEMO ? ' <b>Demo mode:</b> sending is simulated.' : ''}</div>
     ${wait.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}${heldUntil(o) > Date.now() ? ` <span class="small muted">— goes out at ${new Date(heldUntil(o)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (↶ Undo until then)</span>` : ''}</div>`).join('') || '<div class="muted">Nothing waiting.</div>'}</div>
-    <div class="card"><h2>Sent</h2>${done.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)" class="bar"><span><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span>${lineStatus(o.x) === 'ret' ? ` <button class="btn sm danger" data-drm="${o.kind}:${o.x.id}">🗑 Delete</button>` : ''}</div>${o.x.returned ? `<div class="small" style="color:var(--warn);margin:-2px 0 6px">Returned: ${esc(o.x.returned.reason || '')}</div>` : ''}`).join('') || '<div class="muted">Nothing sent yet.</div>'}</div>`;
+    <div class="card"><h2>Sent</h2>${done.map(o => `<div style="padding:6px 0;border-top:1px solid var(--line)" class="bar"><span><b>${esc(o.ac.reg)}</b> · ${esc(itemTxt(o))}</span><div class="sp"></div>${o.x.ame ? ameTag(o.x) : `<span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span>`}${lineStatus(o.x) === 'ret' ? ` <button class="btn sm danger" data-drm="${o.kind}:${o.x.id}">🗑 Delete</button>` : ''}</div>${o.x.returned ? `<div class="small" style="color:var(--warn);margin:-2px 0 6px">Returned: ${esc(o.x.returned.reason || '')}</div>` : ''}`).join('') || '<div class="muted">Nothing sent yet.</div>'}</div>`;
   $$('[data-drm]').forEach(b => b.onclick = async () => { const [k, id] = b.dataset.drm.split(':'); const o = outItems().find(x => x.kind === k && x.x.id === id); if (!o) return;
     if (!await confirmBox(`Delete “${itemTxt(o)}”? It was returned by the office — it is removed from this iPad; the office still sees it under “Sent back”.`, 'Delete')) return;
     snap('Delete ' + itemTxt(o)); const key = { line: 'lines', power: 'power', defect: 'defects', task: 'tasks', bvc: 'bvc' }[k]; o.pg[key] = o.pg[key].filter(x => x.id !== id); save(); render(); toast('Deleted'); });
@@ -746,7 +757,7 @@ const HOLD = 2 * 60000;   // a signed entry waits 2 minutes before it goes to th
 const heldUntil = o => Date.parse((o.x.sig || {}).at || 0) + HOLD;
 let _holdT = null;
 async function trySend(manual) {
-  if (sending) return; const all = outItems().filter(o => o.x.sig && !o.x.sentAt), wait = manual ? all : all.filter(o => heldUntil(o) <= Date.now());
+  if (sending) return; const all = outItems().filter(o => o.x.sig && !o.x.sentAt), wait = manual ? all : all.filter(o => heldUntil(o) <= Date.now() || (o.x.sig && o.x.sig.ame));
   const held = all.filter(o => !wait.includes(o)); if (held.length) { clearTimeout(_holdT); _holdT = setTimeout(() => trySend(), Math.max(1000, Math.min(...held.map(heldUntil)) - Date.now() + 1000)); }
   if (!wait.length) return;
   if (!navigator.onLine) { if (manual) toast('No connection — the entries stay on the iPad and go out automatically later', true); return; }
