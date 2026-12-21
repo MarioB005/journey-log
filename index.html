@@ -68,6 +68,7 @@ input:not([type=checkbox]):not([type=radio]){height:44px}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;line-height:24px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 label.f{justify-content:flex-end}
+.pstmp{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;vertical-align:middle;border:2px solid #1e7b34;border-radius:6px;color:#16602a;background:#eef8f0;overflow:hidden;padding:.25em .6em;line-height:1.05;min-height:4em;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pstmp img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;opacity:.42}.pstmp>span,.pstmp>b{position:relative;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 3px #fff}.pstmp .t{font-size:.72em;font-weight:800;letter-spacing:.1em}.pstmp b{font-size:.95em;font-weight:900}.pstmp .n{font-size:.68em;font-weight:700}
 .fcwrap{overflow-x:auto}.modal input[data-k=wb]{font-size:26px;font-weight:800;height:54px;letter-spacing:.5px}.modal select[data-k=cfg]{font-size:18px;font-weight:600;height:54px}table.fct{table-layout:fixed;min-width:640px}table.fct td.r,table.fct th.r{white-space:nowrap;font-variant-numeric:tabular-nums}table.fct tr.sec th{background:#152740;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:13px;letter-spacing:.3px;padding:7px 8px;text-align:left}table.fct tr.sec th.r{text-align:right}table.fct td{vertical-align:top}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
 textarea{min-height:70px;resize:vertical}
 .muted{color:var(--mut)}.small{font-size:13px}
@@ -222,6 +223,7 @@ function runTotals(pg, ac) {
   const t = JSON.parse(JSON.stringify(pg.bf)); t.e = t.e || {};
   const after = [];
   for (const L of pg.lines) {
+    if (L.returned && !L.posted) { after.push(JSON.parse(JSON.stringify(t))); continue; }   // returned by the office: not counted until corrected and sent again
     t.ttaf = r2(num(t.ttaf) + num(L.air)); t.land = num(t.land) + num(L.land); t.sling = num(t.sling) + num(L.sling);
     for (const p of engPositions(ac)) { const k = p || 1; t.e[k] = t.e[k] || { ng: 0, np: 0 }; t.e[k].ng = r2(num(t.e[k].ng) + num((L.e[k] || {}).ng)); t.e[k].np = r2(num(t.e[k].np) + num((L.e[k] || {}).np)); }
     after.push(JSON.parse(JSON.stringify(t)));
@@ -231,7 +233,7 @@ function runTotals(pg, ac) {
 function pageCarry(pg) { const ac = acOf(pg.acId); return ac ? runTotals(pg, ac).end : pg.bf; }
 function pageSum(pg, ac) {
   const s = { flight: 0, air: 0, land: 0, sling: 0, e: {} };
-  for (const L of pg.lines) { s.flight += num(L.flight); s.air += num(L.air); s.land += num(L.land); s.sling += num(L.sling); for (const p of engPositions(ac)) { const k = p || 1; s.e[k] = s.e[k] || { ng: 0, np: 0 }; s.e[k].ng += num((L.e[k] || {}).ng); s.e[k].np += num((L.e[k] || {}).np); } }
+  for (const L of pg.lines) { if (L.returned && !L.posted) continue; s.flight += num(L.flight); s.air += num(L.air); s.land += num(L.land); s.sling += num(L.sling); for (const p of engPositions(ac)) { const k = p || 1; s.e[k] = s.e[k] || { ng: 0, np: 0 }; s.e[k].ng += num((L.e[k] || {}).ng); s.e[k].np += num((L.e[k] || {}).np); } }
   return s;
 }
 const lineStatus = L => L.posted ? 'posted' : L.returned ? 'ret' : L.sentAt ? 'sent' : L.sig ? 'signed' : 'draft';
@@ -287,35 +289,39 @@ async function pullStatus() { if (DEMO || !navigator.onLine || !S.pilot) return 
 async function pullAll() { const a = await pullFeed(), b = await pullStatus(); if ((a || b) && S.pilot && !document.querySelector('.modal')) render(); }
 async function checkPilot(id, pw) {
   let acct = null;
-  if (DEMO) { acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase()); if (!acct || acct.active === false) throw new Error('Unknown or inactive pilot ID'); if (pw !== DEMO_PW) throw new Error('Wrong password'); }
+  if (DEMO) { acct = (S.feed.pilots || []).find(p => String(p.id) === id); if (!acct || acct.active === false) throw new Error('Unknown or inactive pilot ID'); if (pw !== DEMO_PW) throw new Error('Wrong password'); }
   else {
     let online = false;
     if (navigator.onLine) { try { await serverLogin(id, pw); online = true; } catch (e) { if (e.bad) throw new Error('Wrong ID or password'); } }
     if (online) { await pullFeed();
       acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase());
       if (!acct) { try { const me = await rest('jl_pilots?select=pilot_id,name,licence,active'); const m = (me || [])[0]; if (m) acct = { id: m.pilot_id, name: m.name, licence: m.licence, active: m.active }; } catch (e) { } }
+      if (acct && String(acct.id) !== id) { LS.set('token', ''); LS.set('refresh', ''); throw new Error('Wrong ID or password — the pilot ID is case sensitive'); }   // capitals must match
       if (!acct || acct.active === false) throw new Error('This pilot account is not active — call the office'); }
-    else { acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase());
+    else { acct = (S.feed.pilots || []).find(p => String(p.id) === id);
       if (!acct || !(await offlineOk(id, pw))) throw new Error(navigator.onLine ? 'Can’t reach Boreal MX right now, and this ID has not signed in on this iPad yet — try again in a moment' : 'No connection and this ID has not signed in on this iPad yet'); }
   }
   const v = LS.get('verif', {}); const salt = 'jl:' + acct.id.toLowerCase() + ':' + (v[acct.id] ? v[acct.id].n : uid()); v[acct.id] = { n: salt.split(':')[2], h: await pwCheck(pw, salt) }; LS.set('verif', v);
   return acct;
 }
-async function offlineOk(id, pw) { const acct = (S.feed.pilots || []).find(p => String(p.id).toLowerCase() === id.toLowerCase()); const v = acct && LS.get('verif', {})[acct.id]; return !!v && (await pwCheck(pw, 'jl:' + acct.id.toLowerCase() + ':' + v.n)) === v.h; }
-const sigTxt = g => g ? (g.ame ? `📤 ${esc(g.name)} · ${esc(g.licence)} — sent for AME review, not signed` : `✔ ${esc(g.name)} · ${esc(g.licence)}`) : '';
+async function offlineOk(id, pw) { const acct = (S.feed.pilots || []).find(p => String(p.id) === id); const v = acct && LS.get('verif', {})[acct.id]; return !!v && (await pwCheck(pw, 'jl:' + acct.id.toLowerCase() + ':' + v.n)) === v.h; }
+// the pilot's stamp — green rectangle with the licence number: shown when signing and kept with every signed entry
+const pInit = n => { const w = String(n || '').trim().split(/\s+/).filter(Boolean); return w.length > 1 ? (w[0][0] + '. ' + w[w.length - 1]).toUpperCase() : String(n || '').toUpperCase(); };
+const pStamp = (g, sz = 1) => g ? `<span class="pstmp" style="font-size:${Math.round(9 * sz)}px" title="Pilot stamp — ${esc(g.name || '')} · licence ${esc(g.licence || '')}${g.at ? ' · ' + esc(new Date(g.at).toLocaleString()) : ''}">${S.feed && S.feed.logo ? `<img src="${S.feed.logo}" alt="">` : ''}<span class="t">PILOT</span><b>${esc(g.licence || '—')}</b><span class="n">${esc(pInit(g.name))}</span></span>` : '';
+const sigTxt = g => g ? (g.ame ? `📤 ${esc(g.name)} · ${esc(g.licence)} — sent for AME review, not signed` : `${pStamp(g, .8)} ${esc(g.name)}`) : '';
 // bleed valve checks (and power checks where the AME certifies): the pilot sends the readings without signing; the AME certifies in Boreal MX
 const ameTag = x => x.posted ? `<span class="tag ${/FAIL/i.test(x.result || '') ? 'ret' : 'posted'}">${/FAIL/i.test(x.result || '') ? '⛔ ' : '✓ '}${esc(x.result || 'Certified by the AME')}</span>` : x.returned ? '<span class="tag ret">Returned by the AME</span>' : x.sentAt ? '<span class="tag sent">⏳ Waiting for the AME</span>' : x.sig ? '<span class="tag signed">Waiting to send</span>' : '<span class="tag draft">Not sent</span>';
 const ameSend = () => ({ name: S.pilot.name, licence: S.pilot.licence, at: nowIso(), how: 'sent for AME review (not signed)', ame: true });
 const sigWhen = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 function signBox(title, cb) {
-  modal(`<h2>${esc(title)}</h2><div class="okbox" style="margin-bottom:12px">Signing as <b>${esc(S.pilot.name)}</b> · licence ${esc(S.pilot.licence)}</div>
+  modal(`<h2>${esc(title)}</h2><div class="okbox" style="margin-bottom:12px;display:flex;align-items:center;gap:14px">${pStamp(S.pilot, 1.5)}<div>Signing as <b>${esc(S.pilot.name)}</b><br><span class="small">Your stamp goes on this entry with today's date and time.</span></div></div>
     <div class="grid g2">${fld('Pilot ID', 'sid', S.pilot.id, { ro: true })}${fld('Password', 'spw', '', { type: 'password' })}</div>
-    <div class="small muted" style="margin:8px 0 14px">Entering your password is your signature: you certify the entry is correct.${DEMO ? ` <b>Demo password: ${DEMO_PW}</b>` : ''}</div>
+    <div class="small muted" style="margin:8px 0 14px">Entering your password applies your stamp — it is your signature: you certify the entry is correct.${DEMO ? ` <b>Demo password: ${DEMO_PW}</b>` : ''}</div>
     <div class="bar"><div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>✍ Sign</button></div>`, (b, close) => {
     const pwI = $('[data-k=spw]', b); setTimeout(() => pwI.focus(), 50);
     $('[data-x]', b).onclick = close;
     const go = async () => { const btn = $('[data-ok]', b); btn.disabled = true;
-      try { const a = await checkPilot(S.pilot.id, pwI.value); close(); cb({ id: a.id, name: a.name, licence: a.licence, at: nowIso(), how: 'password' + (navigator.onLine && !DEMO ? '' : ' (offline)') }); }
+      try { const a = await checkPilot(S.pilot.id, pwI.value); close(); cb({ id: a.id, name: a.name, licence: a.licence, at: nowIso(), stamp: 'PILOT ' + (a.licence || ''), how: 'password' + (navigator.onLine && !DEMO ? '' : ' (offline)') }); }
       catch (e) { toast(e.message, true); pwI.value = ''; pwI.focus(); } finally { btn.disabled = false; } };
     $('[data-ok]', b).onclick = go; pwI.onkeydown = e => { if (e.key === 'Enter') go(); };
   });
@@ -324,7 +330,7 @@ function signBox(title, cb) {
 /* ---------- screens ---------- */
 function render() {
   if (!S.pilot || !S.pilot.id) return renderLogin();
-  $('#who').innerHTML = `👤 ${esc(S.pilot.name)}`; undoBtn();
+  $('#who').innerHTML = `${pStamp(S.pilot, .75)} <span style="margin-left:4px">${esc(S.pilot.name)}</span>`; $('#who').title = idleMin() ? `Signs out after ${idleMin()} min without use` : ''; undoBtn();
   $('#who').onclick = async () => { if (await confirmBox('Sign out of the Journey Log on this iPad? Unsent entries stay on the iPad and are sent at the next sign-in.', 'Sign out')) { S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); render(); } };
   if (S.acId && !acOf(S.acId)) S.acId = null;
   const ac = S.acId && acOf(S.acId);
@@ -350,8 +356,8 @@ function forgotPw(id0) {
   modal(`<h2 style="margin-top:0">Forgot password</h2><p class="small muted">Enter your pilot ID. If the office has your e-mail address, a reset code is e-mailed to you; otherwise your request goes to the office and they give you a new password. Needs a connection.</p>
     <div class="grid">${fld('Pilot ID', 'fid', id0, { ph: 'pevans' })}</div>
     <div class="bar" style="margin-top:14px"><button class="btn" data-x>Cancel</button><div class="sp"></div><button class="btn" data-have>I have a code</button><button class="btn pri" data-go>Send</button></div>`, (b, close) => {
-    $('[data-x]', b).onclick = close;
-    const id = () => $('[data-k=fid]', b).value.trim().toLowerCase();
+    $('[data-x]', b).onclick = close; const fe = $('[data-k=fid]', b); fe.setAttribute('autocapitalize', 'none'); fe.setAttribute('autocorrect', 'off');
+    const id = () => $('[data-k=fid]', b).value.trim();
     $('[data-have]', b).onclick = () => { if (!id()) return toast('Enter your pilot ID', true); close(); resetPw(id()); };
     $('[data-go]', b).onclick = async () => { if (!id()) return toast('Enter your pilot ID', true); if (!navigator.onLine) return toast('No connection — try again when the iPad is online', true);
       const btn = $('[data-go]', b); btn.disabled = true;
@@ -376,12 +382,13 @@ function renderLogin() {
   $('#tabs').innerHTML = ''; $('#who').innerHTML = ''; undoBtn();
   $('#main').innerHTML = `<div class="card login"><h1>Pilot sign-in</h1>
     ${DEMO ? `<div class="warnbox" style="margin-bottom:12px"><b>Demo mode</b> — sample aircraft, nothing is sent to Boreal MX yet. Try ID <b>pevans</b> or <b>tmcelroy</b>, password <b>${DEMO_PW}</b>.</div>` : ''}
-    <div class="grid">${fld('Pilot ID', 'id', '', { ph: 'pevans' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
+    <div class="grid">${fld('Pilot ID (capitals count)', 'id', '', { ph: 'pevans' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
     <div class="small muted" style="margin-top:8px">Your ID and password are set up by the office. The first sign-in on an iPad needs a connection.${!DEMO && !(S.feed.aircraft || []).length ? ' The aircraft list comes from Boreal MX at the first sign-in.' : ''}</div>
     <div class="bar" style="margin-top:14px"><button class="btn" id="forgot">Forgot password?</button><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div></div>`;
   $('#forgot').onclick = () => forgotPw($('[data-k=id]').value.trim());
+  $$('[data-k=id], [data-k=fid]').forEach(el => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.setAttribute('spellcheck', 'false'); });
   const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);
-    try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence }; setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'fc'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
+    try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence, at: Date.now() }; touchUse(); LS.set('lastUse', Date.now()); setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'fc'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
   $('#go').onclick = go; $('[data-k=pw]').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
@@ -636,7 +643,7 @@ function fitPrint() {
   o.classList.add('fit'); o.style.setProperty('--sc', sc.toFixed(4)); o.style.setProperty('--tx', Math.ceil(h * sc) + 'px');
 }
 function printPage(pg, ac) {
-  const sigCell = x => x && x.sig ? (x.sig.ame ? `Sent for AME review by ${esc(x.sig.name)} (${esc(x.sig.licence)}) ${sigWhen(x.sig)}${x.posted ? ' — ' + esc(x.result || 'certified by the AME') : ' — waiting for the AME'}` : `${sigTxt(x.sig)} · signed by password ${sigWhen(x.sig)}`) : '';
+  const sigCell = x => x && x.sig ? (x.sig.ame ? `Sent for AME review by ${esc(x.sig.name)} (${esc(x.sig.licence)}) ${sigWhen(x.sig)}${x.posted ? ' — ' + esc(x.result || 'certified by the AME') : ' — waiting for the AME'}` : `${pStamp(x.sig, .8)} ${esc(x.sig.name)} · signed ${sigWhen(x.sig)}`) : '';
   $('#prt').innerHTML = `<div class="prti"><div class="ph"><b>PHOENIX HELI-FLIGHT</b><b>${esc(ac.book)}</b><span>A/C REG <b>${esc(ac.reg)}</b></span><span>LOG BOOK # <b>${esc(ac.logBook)}</b></span><span>PAGE Nº <b>${pg.no}</b></span></div>
     ${pageTable(pg, ac)}
     ${ac.bvOn && (pg.bvc || []).some(x => x.sig) ? `<h4>BLEED VALVE CHECK</h4>${bvTable(pg, ac)}${pg.bvc.filter(x => x.sig).map(x => `<div class="small">Bleed valve check ${esc(fD(x.date))}: ${sigCell(x)}</div>`).join('')}` : ''}
@@ -791,6 +798,17 @@ async function undoNow() {
   S.pages = old; if (last.acId && acOf(last.acId)) S.acId = last.acId; LS.set('undo', u.slice(0, -1)); save(); render(); toast('Undone: ' + last.label);
 }
 document.addEventListener('click', e => { if (e.target.closest('#undo')) undoNow(); });
+// pilots are signed out after N minutes without using the iPad (Boreal MX › Journey Log › Settings & set-up); signed entries are sent first
+let _lastUse = LS.get('lastUse', 0) || 0, _warned = false;
+const touchUse = () => { _lastUse = Date.now(); _warned = false; if (!touchUse._t || Date.now() - touchUse._t > 20000) { touchUse._t = Date.now(); LS.set('lastUse', _lastUse); } };
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, touchUse, { passive: true, capture: true }));
+const idleMin = () => num(S.feed && S.feed.signOutMin);
+async function pilotSignOut(msg) { if (!S.pilot) return; try { if (navigator.onLine) await trySend(true); } catch (e) { }
+  S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); document.querySelectorAll('.modal').forEach(m => (m.closest('.ov') || m).remove()); render(); if (msg) toast(msg); }
+function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_lastUse) touchUse(); const left = _lastUse + m * 60000 - Date.now();
+  if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
+  else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
+setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
 async function refreshNow() {
   const b = $('#rfr'); if (!S.pilot) return; if (DEMO) { render(); return toast('Demo mode — nothing to refresh'); }
   if (!navigator.onLine) return toast('No connection — showing what is saved on this iPad', true);
