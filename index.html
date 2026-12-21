@@ -20,10 +20,15 @@ header .sp{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:13px;background:rgba(255,255,255,.12)}
 .pill i{width:9px;height:9px;border-radius:50%;background:#9aa;display:inline-block}
 .pill.on i{background:#3ddc84}.pill.off i{background:#f5a524}
-nav.tabs{display:flex;gap:4px;background:var(--navy);padding:0 10px 0;overflow-x:auto}
-nav.tabs button{background:none;border:0;color:#c9d3de;padding:10px 14px;font-size:15px;font-weight:600;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
-nav.tabs button.on{color:#fff;border-bottom-color:var(--acc)}
+nav.tabs{position:sticky;top:var(--hdr,56px);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;border-bottom:1px solid var(--line);padding:8px 12px;box-shadow:0 2px 6px rgba(10,20,40,.06)}
+nav.tabs select.acsel{height:44px;font-size:16px;font-weight:700;border-radius:10px;border:1px solid var(--line);padding:0 8px;max-width:200px}
+nav.tabs .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+nav.tabs .seg button{background:#fff;border:0;border-right:1px solid var(--line);color:#33404d;padding:0 12px;height:44px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+nav.tabs .seg button:last-child{border-right:0}
+nav.tabs .seg button.on{background:var(--navy);color:#fff}
 nav.tabs .n{background:var(--acc);color:#fff;border-radius:9px;padding:0 6px;font-size:12px;margin-left:4px}
+nav.tabs .vr{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+nav.tabs .btn{height:44px;padding:0 12px;font-size:15px}nav.tabs:empty{display:none}
 main{padding:14px;max-width:1280px;margin:0 auto;padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px;margin:0 0 10px}h3{font-size:14px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut)}
@@ -316,10 +321,15 @@ function render() {
   if (S.acId && !acOf(S.acId)) S.acId = null;
   const ac = S.acId && acOf(S.acId);
   const unsent = Object.values(S.pages).reduce((a, p) => a + p.lines.filter(L => L.sig && !L.sentAt).length + p.defects.filter(d => d.sig && !d.sentAt).length + p.power.filter(d => d.sig && !d.sentAt).length + (p.tasks || []).filter(d => d.sig && !d.sentAt).length, 0);
-  const tabs = [['ac', '✈ Aircraft'], ...(ac ? [['log', `📒 ${ac.reg} — page`], ['fc', '📅 Forecast']] : []), ['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]];
   if (!ac && (S.tab === 'log' || S.tab === 'fc')) S.tab = 'ac';
-  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
-  $$('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
+  const home = LS.get('home', null), views = ac ? [['log', '📒 Page'], ['fc', '📅 Forecast'], ['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]] : [['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]];
+  const pg = ac ? curPage(ac) : null, full = pg && pg.lines.length >= LINES_PER_PAGE;
+  $('#tabs').innerHTML = `${ac ? `<select class="acsel" id="acSel">${(S.feed.aircraft || []).map(a => `<option value="${a.id}" ${a.id === ac.id ? 'selected' : ''}>✈ ${esc(a.reg)}${a.id === home ? ' (this iPad)' : ''}</option>`).join('')}<option value="__list">All aircraft…</option></select>` : `<div class="seg"><button class="${S.tab === 'ac' ? 'on' : ''}" data-t="ac">✈ Aircraft</button></div>`}
+    <div class="seg">${views.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+    ${ac && S.tab === 'log' ? `<span class="vr"></span><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button><button class="btn" id="npc">⚙ Power check</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
+  $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
+  $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
+  document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   ({ ac: renderAircraft, log: renderLog, fc: renderForecast, out: renderOutbox })[S.tab]();
 }
 
@@ -405,22 +415,19 @@ function renderLog() {
   const full = pg.lines.length >= LINES_PER_PAGE;
   const pwDue = ac.lastPower ? `Last power check ${fD(ac.lastPower.date)} at ${fH(ac.lastPower.hrs)} h${ac.lastPower.dueHrs ? ` · next due by <b>${fH(ac.lastPower.dueHrs)}</b> h` : ''}` : 'No power check on record';
   const home = LS.get('home', null);
-  $('#main').innerHTML = `<div class="bar" style="margin-bottom:8px"><label class="f" style="flex:0 0 220px">Aircraft<select id="acSel">${(S.feed.aircraft || []).map(a => `<option value="${a.id}" ${a.id === ac.id ? 'selected' : ''}>${esc(a.reg)} · ${esc(a.type)}${a.id === home ? ' (this iPad)' : ''}</option>`).join('')}</select></label></div>
-    ${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
+  $('#main').innerHTML = `${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
     <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">${esc(ac.reg)} <span class="muted" style="font-weight:500;font-size:16px">${esc(ac.type)} · ${esc(ac.book)} · log book # ${esc(ac.logBook)} · page Nº <b>${pg.no}</b></span></h1></div>
     ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
-    <div class="bar" style="margin-bottom:10px"><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button><button class="btn" id="npc">⚙ Power check</button><button class="btn" id="pdf">🖨 PDF / print page</button><button class="btn" id="gofc">📅 Forecast &amp; daily tasks</button><div class="sp"></div>${full ? '<button class="btn navy" id="np">Start next page →</button>' : `<span class="small muted">${pg.lines.length} / ${LINES_PER_PAGE} lines</span>`}</div>
+    <div class="bar" style="margin-bottom:10px"><div class="sp"></div>${full ? '<button class="btn navy" id="np">Start next page →</button>' : `<span class="small muted">${pg.lines.length} / ${LINES_PER_PAGE} lines</span>`}</div>
     <div class="card" style="padding:8px">${pageTable(pg, ac)}</div>
     <div class="card"><h2>⚠ Defects / AWC / configuration — page ${pg.no}</h2>${pg.defects.length ? `<table class="fc"><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th></th></tr></thead><tbody>${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
         <div class="small muted" style="margin-top:8px">Defects are numbered with the page number followed by “-” and 1, 2, 3…</div></div>
     <div class="card"><h2>⚙ Power check</h2><div class="small muted" style="margin-bottom:8px">${pwDue}</div>${pg.power.length ? powerTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}</div>
     ${(() => { const old = Object.values(S.pages).filter(p => p.acId === ac.id && p.closed).sort((a, b) => b.no - a.no); return old.length ? `<div class="card"><h2>📁 Past pages saved on this iPad</h2><div class="bar">${old.map(p => `<button class="btn sm" data-old="${p.id}">🖨 Page ${p.no} · ${esc(fD((p.lines[0] || {}).date))}${p.lines.length > 1 ? ' – ' + esc(fD(p.lines[p.lines.length - 1].date)) : ''}</button>`).join('')}</div></div>` : ''; })()}`;
   $('#nl') && ($('#nl').onclick = () => lineForm(ac, pg));
-  $('#acSel').onchange = e => { S.acId = e.target.value; save(); render(); };
   $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
   $('#npc').onclick = () => powerForm(ac, pg);
   $('#pdf').onclick = () => printPage(pg, ac);
-  $('#gofc').onclick = () => { S.tab = 'fc'; render(); scrollTo(0, 0); };
   $$('[data-old]').forEach(b => b.onclick = () => printPage(S.pages[b.dataset.old], ac));
   $('#ndf').onclick = () => defectForm(ac, pg, null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' });
   $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { snap(`Close page ${pg.no}`); pg.closed = nowIso(); save(); render(); } });
@@ -446,6 +453,7 @@ function lineForm(ac, pg, L0) {
   const before = idx ? runTotals(pg, ac).after[idx - 1] : pg.bf;
   const prev = pg.lines[pg.lines.length - 1];
   const L = L0 ? JSON.parse(JSON.stringify(L0)) : { id: uid(), date: today(), from: prev ? prev.to : '', to: '', crew: S.pilot.name, up: '', down: '', flight: '', air: '', e: {}, land: '', sling: '', wb: lastTaskWb(ac) || (prev && prev.wb) || ac.wb || '', crd: '' };
+  const mWb = lastTaskWb(ac); if (!locked && !L.sig && !String(L.wb || '').trim() && mWb) L.wb = mWb;
   const engBox = p => { const k = p || 1, e = ac.engines.find(x => x.pos === p) || ac.engines[0], d = L.e[k] || {};
     return `<div class="eng"><div class="h">${twin ? `Engine #${k} — ${esc(e.label)}` : 'Engine'} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(e.sn)}</span></div>
       <div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked })}${nfld(`${esc(e.npName)} for the day`, `np${k}`, d.np, { ro: locked })}</div>
@@ -463,7 +471,7 @@ function lineForm(ac, pg, L0) {
     <div class="tot" id="ttafTot" style="font-size:14px;margin-top:6px"></div>
     <h3 style="margin-top:14px">Cycles${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
     <div class="grid ${twin ? 'g2' : ''}">${P.map(engBox).join('')}</div>
-    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
+    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}<div>${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}${!locked && !L.sig && mWb && String(L.wb || '').trim() !== mWb ? `<div class="small" id="wbHint" style="color:var(--warn);margin-top:4px">Today's AWC / config entry: <b>${esc(mWb)}</b> <button class="btn sm" id="wbUse" type="button">Use ${esc(mWb)}</button></div>` : ''}</div>${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
     ${L.note ? `<div class="small muted" style="margin-top:8px">Note: ${esc(L.note)}</div>` : ''}
     <div id="lwarn" style="margin-top:10px"></div>
@@ -472,6 +480,7 @@ function lineForm(ac, pg, L0) {
     const tm = k => { const el = $(`[data-k="${k}"]`, b); if (!el || el.readOnly) return; el.addEventListener('input', () => { const d = el.value.replace(/\D/g, ''); if (/^\d{4}$/.test(el.value)) el.value = d.slice(0, 2) + ':' + d.slice(2); });
       el.addEventListener('blur', () => { el.value = fmtHM(el.value); upd(); }); };
     tm('up'); tm('down');
+    $('#wbUse', b) && ($('#wbUse', b).onclick = () => { $('[data-k=wb]', b).value = mWb; $('#wbHint', b).remove(); });
     const upd = () => {
       if (!locked) $('[data-k=flight]', b).value = flightOf(v('up'), v('down'));
       $('#ttafTot', b).innerHTML = `Total air time since manufacture: ${fH(before.ttaf)} + ${fH(num(v('air')))} = <b>${fH(num(before.ttaf) + num(v('air')))}</b>`;
