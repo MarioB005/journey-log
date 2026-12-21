@@ -325,6 +325,14 @@ const sigTxt = g => g ? (g.ame ? `📤 ${esc(g.name)} · ${esc(g.licence)} — s
 const ameTag = x => x.posted ? `<span class="tag ${/FAIL/i.test(x.result || '') ? 'ret' : 'posted'}">${/FAIL/i.test(x.result || '') ? '⛔ ' : '✓ '}${esc(x.result || 'Certified by the AME')}</span>` : x.returned ? '<span class="tag ret">Returned by the AME</span>' : x.sentAt ? '<span class="tag sent">⏳ Waiting for the AME</span>' : x.sig ? '<span class="tag signed">Waiting to send</span>' : '<span class="tag draft">Not sent</span>';
 const ameSend = () => ({ name: S.pilot.name, licence: S.pilot.licence, at: nowIso(), how: 'sent for AME review (not signed)', ame: true });
 const sigWhen = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+// pilot tasks (from the forecast: daily inspection, AD/SB…): the pilot is already signed in with his password — one tap applies his stamp
+function stampBox(title, cb, what = 'task') {
+  modal(`<h2>${esc(title)}</h2><div class="okbox" style="display:flex;align-items:center;gap:16px;margin-bottom:12px">${pStamp(S.pilot, 1.6)}<div><b>${esc(S.pilot.name)}</b><br><span class="small">Your stamp goes on this ${what} with today's date and time — it is your signature: you certify the ${what} is correct.</span></div></div>
+    <div class="bar"><div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>✔ Apply my stamp</button></div>`, (b, close) => {
+    $('[data-x]', b).onclick = close;
+    $('[data-ok]', b).onclick = () => { if (!S.pilot) return close(); close(); cb({ id: S.pilot.id, name: S.pilot.name, licence: S.pilot.licence, at: nowIso(), stamp: 'PILOT ' + (S.pilot.licence || ''), how: 'stamp — signed in on this iPad' }); };
+  });
+}
 function signBox(title, cb) {
   modal(`<h2>${esc(title)}</h2><div class="okbox" style="margin-bottom:12px;display:flex;align-items:center;gap:14px">${pStamp(S.pilot, 1.5)}<div>Signing as <b>${esc(S.pilot.name)}</b><br><span class="small">Your stamp goes on this entry with today's date and time.</span></div></div>
     <div class="grid g2">${fld('Pilot ID', 'sid', S.pilot.id, { ro: true })}${fld('Password', 'spw', '', { type: 'password' })}</div>
@@ -505,7 +513,7 @@ function lineForm(ac, pg, L0) {
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
     ${L.note ? `<div class="small muted" style="margin-top:8px">Note: ${esc(L.note)}</div>` : ''}
     <div id="lwarn" style="margin-top:10px"></div>
-    <div class="bar" style="margin-top:16px">${L0 && ((!L0.sentAt && idx === pg.lines.length - 1) || (L0.returned && !L0.posted)) ? '<button class="btn danger" data-del>Delete line</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✍ Sign line</button>`}</div>`, (b, close) => {
+    <div class="bar" style="margin-top:16px">${L0 && ((!L0.sentAt && idx === pg.lines.length - 1) || (L0.returned && !L0.posted)) ? '<button class="btn danger" data-del>Delete line</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✔ Stamp line</button>`}</div>`, (b, close) => {
     const v = k => ($(`[data-k="${k}"]`, b) || {}).value;
     const tm = k => { const el = $(`[data-k="${k}"]`, b); if (!el || el.readOnly) return; el.addEventListener('input', () => { const d = el.value.replace(/\D/g, ''); if (/^\d{4}$/.test(el.value)) el.value = d.slice(0, 2) + ':' + d.slice(2); });
       el.addEventListener('blur', () => { el.value = fmtHM(el.value); upd(); }); };
@@ -534,7 +542,7 @@ function lineForm(ac, pg, L0) {
     $('[data-x]', b).onclick = close;
     $('[data-sv]', b) && ($('[data-sv]', b).onclick = () => { snap(L0 ? 'Change the draft line' : 'Save a draft line'); const r = read(); delete r.sig; store(r); close(); render(); toast('Draft saved on this iPad'); });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => { const r = read(), e = check(r); if (e) return toast(e, true);
-      signBox(`Sign line — ${ac.reg} ${fD(r.date)}`, sig => { snap(`Sign the line of ${fD(r.date)} (${r.from || ''}${r.to ? '–' + r.to : ''})`); r.sig = sig; delete r.sentAt; store(r); close(); S.fcNote = { at: Date.now(), acId: ac.id }; S.tab = 'fc'; render(); scrollTo(0, 0); trySend(); }); });
+      stampBox(`Stamp line — ${ac.reg} ${fD(r.date)}`, sig => { snap(`Sign the line of ${fD(r.date)} (${r.from || ''}${r.to ? '–' + r.to : ''})`); r.sig = sig; delete r.sentAt; store(r); close(); S.fcNote = { at: Date.now(), acId: ac.id }; S.tab = 'fc'; render(); scrollTo(0, 0); trySend(); }, 'line'); });
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox(L0.returned ? 'Delete this line returned by the office? It is removed from this iPad; the office still sees it under “Sent back”.' : 'Delete this line?', 'Delete')) { snap('Delete a line'); pg.lines.splice(idx, 1); save(); close(); render(); } });
   });
 }
@@ -582,7 +590,7 @@ function powerForm(ac, pg, pw0) {
     ${pw.rows.map((r, i) => `<div class="eng" data-row="${i}" style="margin-top:10px"><div class="h">${esc(r.label)} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(r.sn)}</span>${twin ? `<label class="chk" style="float:right;font-weight:500;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="skip" ${r.skip ? 'checked' : ''} ${locked ? 'disabled' : ''}> not done today</label>` : ''}</div>
       <div class="grid g4">${pwFOf(ac).filter(([k]) => !['t4r', 'tqr'].includes(k)).map(([k, l]) => nfld(l, k, r[k], { ro: locked, inputmode: ['bv', 'flt'].includes(k) ? 'text' : 'decimal' })).join('')}${pwFOf(ac).some(([k]) => k === 't4r') ? sel('t4r', r.t4r) : ''}${pwFOf(ac).some(([k]) => k === 'tqr') ? sel('tqr', r.tqr) : ''}</div></div>`).join('')}
     ${ac.pwAme ? `${pw.posted ? `<div class="okbox" style="margin-top:10px">${ameTag(pw)}</div>` : ''}<div class="warnbox" style="margin-top:10px">On this aircraft the <b>AME certifies the power check</b>: send the readings to maintenance (no signature). The result comes back here.</div>` : ''}
-    <div class="bar" style="margin-top:16px">${pw0 && (!pw0.sentAt || (pw0.returned && !pw0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : ac.pwAme ? '<button class="btn pri" data-sg>📤 Send to maintenance</button>' : '<button class="btn pri" data-sg>✍ Sign power check</button>'}</div>`, (b, close) => {
+    <div class="bar" style="margin-top:16px">${pw0 && (!pw0.sentAt || (pw0.returned && !pw0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : ac.pwAme ? '<button class="btn pri" data-sg>📤 Send to maintenance</button>' : '<button class="btn pri" data-sg>✔ Stamp power check</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this power check?', 'Delete')) { snap('Delete a power check'); pg.power = pg.power.filter(x => x.id !== pw.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
@@ -592,7 +600,7 @@ function powerForm(ac, pg, pw0) {
       const need = pwFOf(ac).map(([k]) => k).filter(k => k === 't4r' || k === 'tqr'); pw.ame = !!ac.pwAme;
       if (done.some(r => need.some(k => !r[k]))) return toast('Enter the T4 and TQ result for each engine checked', true);
       if (ac.pwAme) { snap('Send the power check'); pw.sig = ameSend(); pw.ame = true; delete pw.sentAt; delete pw.returned; delete pw.posted; delete pw.result; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast('Power check sent to maintenance — the AME certifies it in Boreal MX'); trySend(); return; }
-      signBox(`Sign power check — ${ac.reg}`, sig => { snap('Sign the power check'); pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); });
+      stampBox(`Stamp power check — ${ac.reg}`, sig => { snap('Sign the power check'); pw.sig = sig; delete pw.sentAt; delete pw.returned; const i = pg.power.findIndex(x => x.id === pw.id); i < 0 ? pg.power.push(pw) : pg.power[i] = pw; save(); close(); render(); toast(done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL') ? 'Power check FAILED — call maintenance before the next flight' : 'Power check signed', done.some(r => r.t4r === 'FAIL' || r.tqr === 'FAIL')); trySend(); }, 'power check');
     });
   });
 }
@@ -618,7 +626,7 @@ function defectForm(ac, pg, d0, pre) {
       <label class="f"><span id="lR">Action taken</span><textarea data-k="action" rows="4" ${locked ? 'readonly' : ''}>${esc(d.action || '')}</textarea></label></div>
     ${pg.defects.length && !d0 && !d.itemId ? `<div class="bar" style="margin-top:6px"><button class="btn sm" data-same>Same as last entry</button></div>` : ''}
     <div class="small muted" id="eHelp" style="margin-top:8px"></div>
-    <div class="bar" style="margin-top:16px">${d0 && (!d0.sentAt || (d0.returned && !d0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign entry</button>'}</div>`, (b, close) => {
+    <div class="bar" style="margin-top:16px">${d0 && (!d0.sentAt || (d0.returned && !d0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn pri" data-sg>${d.itemId ? '✔ Stamp — done' : '✔ Stamp entry'}</button>`}</div>`, (b, close) => {
     const g = k => $(`[data-k="${k}"]`, b), ty = () => g('type').value;
     const lay = () => { const t = ty(), cb = $('#cfgBox', b);
       $('#lL', b).textContent = t === 'defect' ? 'Defect — what needs to be done' : t === 'config' ? 'Configuration change — what needs to be done' : t === 'awc' ? 'AWC — what was checked' : 'Entry';
@@ -639,7 +647,7 @@ function defectForm(ac, pg, d0, pre) {
       if (!d.desc) return toast('Fill in the entry (left side)', true);
       if (d.type !== 'defect' && !d.action) return toast('Fill in the action taken (right side)', true);
       if ((d.type === 'config' || d.type === 'awc') && !d.wb) return toast('Enter the W&B Ref. #', true);
-      signBox(`Sign entry ${d.ref}`, sig => { snap(`Sign entry ${d.ref} (${ENT_T[d.type || 'defect'].split(' —')[0]})`); d.sig = sig; delete d.sentAt; delete d.returned; const i = pg.defects.findIndex(x => x.id === d.id); i < 0 ? pg.defects.push(d) : pg.defects[i] = d; save(); close(); render(); toast((d.type === 'defect' ? 'Defect signed — call maintenance if it affects the flight' : 'Entry signed') + ' · goes to the office in 2 min (↶ Undo until then)'); trySend(); });
+      stampBox(d.itemId ? `Stamp — ${d.desc}` : `Stamp entry ${d.ref} — ${ENT_T[d.type || 'defect'].split(' —')[0]}`, sig => { snap(`Sign entry ${d.ref} (${ENT_T[d.type || 'defect'].split(' —')[0]})`); d.sig = sig; delete d.sentAt; delete d.returned; const i = pg.defects.findIndex(x => x.id === d.id); i < 0 ? pg.defects.push(d) : pg.defects[i] = d; save(); close(); render(); toast((d.type === 'defect' ? 'Defect signed — call maintenance if it affects the flight' : 'Entry signed') + ' · goes to the office in 2 min (↶ Undo until then)'); trySend(); }, d.itemId ? 'task' : 'entry');
     });
   });
 }
@@ -736,13 +744,13 @@ function taskForm(ac, pg, f, t0) {
     <div class="grid g3">${fld('Date done', 'date', t.date, { type: 'date', ro: locked })}${nfld('Hours (TTAF)', 'hrs', t.hrs, { ro: locked })}${fld('W&amp;B Ref. # *', 'wb', t.wb, { ro: locked, ph: 'e.g. 7' })}</div>
     <div class="grid" style="margin-top:8px">${fld('Remarks', 'rm', t.remark, { ro: locked, ph: 'optional' })}</div>
     <div class="small muted" style="margin-top:8px">The W&amp;B Ref. # is the aircraft configuration for today's flights — the next log lines start with it.</div>
-    <div class="bar" style="margin-top:16px">${t0 && (!t0.sentAt || (t0.returned && !t0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✍ Sign — done</button>'}</div>`, (b, close) => {
+    <div class="bar" style="margin-top:16px">${t0 && (!t0.sentAt || (t0.returned && !t0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>✔ Stamp — done</button>'}</div>`, (b, close) => {
     $('[data-x]', b).onclick = close;
     $('[data-del]', b) && ($('[data-del]', b).onclick = async () => { if (await confirmBox('Delete this task sign-off?', 'Delete')) { snap('Delete a task sign-off'); pg.tasks = pg.tasks.filter(x => x.id !== t.id); save(); close(); render(); } });
     $('[data-sg]', b) && ($('[data-sg]', b).onclick = () => {
       t.date = $('[data-k=date]', b).value; t.hrs = $('[data-k=hrs]', b).value.trim(); t.wb = $('[data-k=wb]', b).value.trim(); t.remark = $('[data-k=rm]', b).value.trim();
       if (!t.date) return toast('Enter the date', true); if (!t.wb) return toast('Enter the W&B Ref. #', true);
-      signBox(`Sign — ${t.name}`, sig => { snap('Sign ' + t.name); t.sig = sig; delete t.sentAt; delete t.returned; const i = pg.tasks.findIndex(x => x.id === t.id); i < 0 ? pg.tasks.push(t) : pg.tasks[i] = t; save(); close(); render(); toast('Signed — ' + t.name); trySend(); });
+      stampBox(`Stamp — ${t.name}`, sig => { snap('Sign ' + t.name); t.sig = sig; delete t.sentAt; delete t.returned; const i = pg.tasks.findIndex(x => x.id === t.id); i < 0 ? pg.tasks.push(t) : pg.tasks[i] = t; save(); close(); render(); toast('Signed — ' + t.name); trySend(); });
     });
   });
 }
@@ -821,7 +829,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v27';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v30';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
