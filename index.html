@@ -373,7 +373,7 @@ function render() {
     ${ac ? `<span class="vr"></span><button class="btn pri" id="nl">＋ New line</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
   if (ac) { $('#nl').onclick = () => { const q = roomFor(ac); if (!q) return; if (S.tab !== 'log') { S.tab = 'log'; render(); } lineForm(ac, q); };
     $('#ndf').onclick = () => { const q = roomFor(ac); if (q) defectForm(ac, q, null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' }); };
-    $('#pdf').onclick = () => pdfPick(ac); }
+    $('#pdf').onclick = () => allPdf(ac).catch(e => toast('PDF: ' + e.message, true)); }
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
@@ -745,11 +745,27 @@ async function pageMx(pg, ac) {
 const ENT_ROWS_PER_PAGE = 12;
 const entRows = (pg, ac) => pg.defects.length + pageMxSync(pg, ac, REC.acId === ac.id ? REC.data : null).reduce((n, e) => n + (e.items.length || 1) + 1, 0);
 function recQuiet(ac) { if (REC.acId === ac.id && REC.data) return; rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`).then(rows => { if (rows && rows[0]) REC = Object.assign(REC, { acId: ac.id, data: rows[0].data, at: rows[0].updated_at, err: '' }); }).catch(() => { }); }
-async function pagePdf(pg, ac) {
+// one PDF with every journey-log page of the aircraft, oldest first, that opens on the last sheet (scroll up for the earlier pages)
+async function allPdf(ac) {
   const win = (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })();
   if (win) try { win.document.write('<p style="font:16px Arial;padding:20px">Making the PDF…</p>'); } catch (e) { }
-  let jsPDF; try { jsPDF = await loadPdfLib(); } catch (e) { if (win) win.close(); toast(e.message + ' — using the print view instead', true); return printPage(pg, ac); }
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' }), W = 792, H = 612, M = 24, NAVY = [21, 39, 64], GREEN = [30, 123, 52];
+  let jsPDF; try { jsPDF = await loadPdfLib(); } catch (e) { if (win) win.close(); toast(e.message + ' — using the print view instead', true); return printPage(curPage(ac), ac); }
+  const pgs = Object.values(S.pages).filter(p => p.acId === ac.id && (p.lines.length || p.defects.length || (p.tasks || []).length || !p.closed)).sort((a, b) => num(a.no) - num(b.no));
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  for (let i = 0; i < pgs.length; i++) await pagePdf(pgs[i], ac, { doc, jsPDF, more: i > 0 });
+  const n = doc.getNumberOfPages();
+  // open on the last sheet: point the PDF's opening action at the last page (same length, so the file index stays right)
+  let raw = doc.output(); try { const id = doc.internal.getPageInfo(n).objId, a = '/OpenAction [3 0 R /FitH null]', b = `/OpenAction [${id} 0 R /Fit`; if (raw.includes(a) && b.length <= a.length) raw = raw.replace(a, b.padEnd(a.length - 1, ' ') + ']'); } catch (e) { }
+  const bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i) & 255;
+  const name = `${ac.reg} journey log.pdf`, blob = new Blob([bytes], { type: 'application/pdf' }), url = URL.createObjectURL(blob) + '#page=' + n;
+  if (win && !win.closed) { win.location.href = url; } else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  setTimeout(() => URL.revokeObjectURL(url.split('#')[0]), 120000); return blob;
+}
+async function pagePdf(pg, ac, ctx) {
+  const win = ctx ? null : (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })();
+  if (win) try { win.document.write('<p style="font:16px Arial;padding:20px">Making the PDF…</p>'); } catch (e) { }
+  let jsPDF = ctx && ctx.jsPDF; if (!jsPDF) try { jsPDF = await loadPdfLib(); } catch (e) { if (win) win.close(); toast(e.message + ' — using the print view instead', true); return printPage(pg, ac); }
+  const doc = ctx ? ctx.doc : new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' }), W = 792, H = 612, M = 24, NAVY = [21, 39, 64], GREEN = [30, 123, 52];
   const twin = isTwin(ac), P = engPositions(ac), E = ac.engines || [], { after } = runTotals(pg, ac), sum = pageSum(pg, ac), bf = liveBf(pg, ac) || pg.bf, end = after.length ? after[after.length - 1] : bf;
   const ngH = (E[0] || {}).ngName || 'NG', npH = (E[0] || {}).npName || 'NP', eL = p => (E.find(x => x.pos === p) || {}).label || '';
   const wh = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -774,6 +790,7 @@ async function pagePdf(pg, ac) {
   const base = { theme: 'grid', margin: { left: M, right: M, top: 44, bottom: 26 }, styles: { font: 'helvetica', fontSize: 7, cellPadding: 3, valign: 'middle', halign: 'center', lineColor: [150, 158, 170], lineWidth: 0.4, overflow: 'linebreak' },
     headStyles: { fillColor: [232, 236, 242], textColor: 20, fontStyle: 'bold', fontSize: 6.3, lineColor: [150, 158, 170], lineWidth: 0.4 }, didDrawPage: head, didDrawCell: drawStamp };
   const title = (t, y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text(t, M, y); doc.setTextColor(0); doc.setFont('helvetica', 'normal'); };
+  if (ctx && ctx.more) doc.addPage(); const sheet0 = doc.getNumberOfPages();   // this logbook page starts on a new sheet
   // 1. the lines
   const cols = 18 + (twin ? 1 : 0) + (ac.crd ? 1 : 0), rs = twin ? P.length : 1;
   const H1 = [{ content: 'DATE', rowSpan: 2 }, { content: 'DEPARTURE /\nDESTINATION', rowSpan: 2 }, { content: 'CREW', rowSpan: 2 }, { content: 'UP\nTIME', rowSpan: 2 }, { content: 'DOWN\nTIME', rowSpan: 2 }, { content: 'FLIGHT\nTIME', rowSpan: 2 }, { content: 'AIR\nTIME', rowSpan: 2 }, { content: 'TOTAL AIR TIME\nSINCE MFR', rowSpan: 2 },
@@ -845,8 +862,9 @@ async function pagePdf(pg, ac) {
       body: LC.flatMap(c => (c.rows.length ? c.rows : [{ eng: '', desc: c.date ? '' : 'Not recorded yet', res: '' }]).map((r, i) => [...(i ? [] : [c.what + (c.page ? `\npage ${c.page}` : ''), fD(c.date), String(c.ttaf ?? '')].map(v => ({ content: v, rowSpan: c.rows.length || 1 }))), r.eng, r.desc, [r.res, i ? '' : c.by].filter(Boolean).join(' — ')])),
       columnStyles: { 0: { cellWidth: 80, fontStyle: 'bold' }, 1: { cellWidth: 50 }, 2: { cellWidth: 45 }, 3: { cellWidth: 95 }, 4: { halign: 'left' }, 5: { cellWidth: 170, halign: 'left' } } })); }
   // footer on every sheet
-  const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(110);
-    doc.text(`${ac.reg} · journey log page ${pg.no} · ${pg.closed ? 'page closed ' + fD(pg.closed.slice(0, 10)) : 'page open'} · printed ${new Date().toLocaleString()}`, M, H - 12); doc.text(`Sheet ${i} of ${n}`, W - M, H - 12, { align: 'right' }); doc.setTextColor(0); }
+  const n = doc.getNumberOfPages(); for (let i = sheet0; i <= n; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(110);
+    doc.text(`${ac.reg} · journey log page ${pg.no} · ${pg.closed ? 'page closed ' + fD(pg.closed.slice(0, 10)) : 'page open'} · printed ${new Date().toLocaleString()}`, M, H - 12); doc.text(`Sheet ${i - sheet0 + 1} of ${n - sheet0 + 1}`, W - M, H - 12, { align: 'right' }); doc.setTextColor(0); }
+  if (ctx) { doc.setPage(n); return doc; }
   const name = `${ac.reg} journey log page ${pg.no}.pdf`, blob = doc.output('blob'), url = URL.createObjectURL(blob);
   if (win && !win.closed) { win.location.href = url; } else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   setTimeout(() => URL.revokeObjectURL(url), 120000); return blob;
@@ -1144,7 +1162,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v49';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v50';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
