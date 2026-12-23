@@ -153,8 +153,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const has = v => v !== '' && v != null && isFinite(parseFloat(v));
 const r2 = v => Math.round(v * 100) / 100;
-const fH = v => { const n = Math.round(num(v) * 100) / 100; return Math.abs(n * 10 - Math.round(n * 10)) < 1e-6 ? n.toFixed(1) : n.toFixed(2); };   // 1 decimal, 2 when needed
-const fH2 = v => (Math.round(num(v) * 100) / 100).toFixed(2);   // flight time: always 2 decimals
+const fH = v => (Math.round(num(v) * 10) / 10).toFixed(1);   // hours: always 1 decimal (journey log)
+const fH2 = v => (Math.round(num(v) * 10) / 10).toFixed(1);   // flight time: 1 decimal too
 const fC = v => { const n = r2(num(v)); return Number.isInteger(n) ? String(n) : n.toFixed(2); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -527,7 +527,7 @@ function locRemember(...cs) { const mine = LS.get('locs', []); cs.forEach(c => {
 
 /* ---------- a log line (one day / one flight sequence) ---------- */
 const fmtHM = s => { const t = String(s || '').trim(); if (!t) return ''; const m = hhmm(t); return m == null ? t : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-const flightOf = (up, dn) => { const u = hhmm(up), d = hhmm(dn); if (u == null || d == null) return ''; let m = d - u; if (m < 0) m += 1440; return fH2(m / 60); };   // 10:00 → 10:24 = 0.40
+const flightOf = (up, dn) => { const u = hhmm(up), d = hhmm(dn); if (u == null || d == null) return ''; let m = d - u; if (m < 0) m += 1440; return fH2(m / 60); };   // 10:00 → 10:24 = 0.4
 const hhmm = s => { const m = String(s || '').replace(/\D/g, ''); if (m.length < 3) return null; const h = +m.slice(0, m.length - 2), mi = +m.slice(-2); return h < 24 && mi < 60 ? h * 60 + mi : null; };
 function lineForm(ac, pg, L0) {
   const twin = isTwin(ac), P = engPositions(ac), locked = L0 && L0.sentAt && !L0.returned;
@@ -959,7 +959,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v40';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v41';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
