@@ -70,7 +70,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;line-heig
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 label.f{justify-content:flex-end}
 .pstmp{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;vertical-align:middle;border:2px solid #1e7b34;border-radius:6px;color:#16602a;background:#eef8f0;overflow:hidden;padding:.25em .6em;line-height:1.05;min-height:4em;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pstmp img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;opacity:.42}.pstmp>span,.pstmp>b{position:relative;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 3px #fff}.pstmp .t{font-size:.72em;font-weight:800;letter-spacing:.1em}.pstmp b{font-size:.95em;font-weight:900}.pstmp .n{font-size:.68em;font-weight:700}
-.fcwrap{overflow-x:auto}.modal input[data-k=wb]{font-size:26px;font-weight:800;height:54px;letter-spacing:.5px}.modal select[data-k=cfg]{font-size:18px;font-weight:600;height:54px}table.fct{table-layout:fixed;min-width:640px}table.fct td.r,table.fct th.r{white-space:nowrap;font-variant-numeric:tabular-nums}table.fct tr.sec th{background:#152740;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:13px;letter-spacing:.3px;padding:7px 8px;text-align:left}table.fct tr.sec th.r{text-align:right}table.fct td{vertical-align:top}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
+.fcwrap{overflow-x:auto}.bvset{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:end;margin-top:8px}.bvp{border-radius:8px;padding:10px;text-align:center;font-size:13px}.bvp.c{background:#e8f0fb;color:#1d4ed8}.bvp.o{background:#fdf0e6;color:#b4530a}table.log tr.ref td{color:#6b7480;background:#f4f5f7;font-style:italic}table.fc.ents{table-layout:fixed;width:100%}table.fc.ents td{vertical-align:top;overflow-wrap:anywhere}table.fc.ents td:first-child,table.fc.ents td:nth-child(2){white-space:nowrap}table.fc tr.ref td{color:#6b7480;background:#f4f5f7;font-style:italic}table.fc tr.ref-h td{background:#e9ecf1;color:#4b5563;font-size:11px;font-weight:700;letter-spacing:.4px;padding:4px 8px}table.log tr.ref-h td{background:#e9ecf1;color:#4b5563;font-size:11px;font-weight:700;letter-spacing:.4px;text-align:left;padding:4px 8px}.ref-card{background:#f7f8fa}.ref-card td{color:#4b5563}.st-green{color:#1e7b34}.modal input[data-k=wb]{font-size:26px;font-weight:800;height:54px;letter-spacing:.5px}.modal select[data-k=cfg]{font-size:18px;font-weight:600;height:54px}table.fct{table-layout:fixed;min-width:640px}table.fct td.r,table.fct th.r{white-space:nowrap;font-variant-numeric:tabular-nums}table.fct tr.sec th{background:#152740;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:13px;letter-spacing:.3px;padding:7px 8px;text-align:left}table.fct tr.sec th.r{text-align:right}table.fct td{vertical-align:top}.why{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px;background:#e0ecff;color:#1d4ed8;white-space:nowrap}.why.p{background:#152740;color:#fff}
 textarea{min-height:70px;resize:vertical}
 .muted{color:var(--mut)}.small{font-size:13px}
 .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
@@ -356,11 +356,16 @@ function render() {
   const ac = S.acId && acOf(S.acId);
   const unsent = Object.values(S.pages).reduce((a, p) => a + p.lines.filter(L => L.sig && !L.sentAt).length + p.defects.filter(d => d.sig && !d.sentAt).length + p.power.filter(d => d.sig && !d.sentAt).length + (p.tasks || []).filter(d => d.sig && !d.sentAt).length + (p.bvc || []).filter(d => d.sig && !d.sentAt).length, 0);
   if (!ac && (S.tab === 'log' || S.tab === 'fc')) S.tab = 'ac';
-  const home = LS.get('home', null), views = ac ? [['log', '📒 Page'], ['fc', '📅 Forecast'], ['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]] : [['out', `📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}`]];
+  const home = LS.get('home', null), views = ac ? [['log', '📒 Journey Log'], ['fc', '📅 Forecast']] : [];
   const pg = ac ? curPage(ac) : null, full = pg && pg.lines.length >= LINES_PER_PAGE;
   $('#tabs').innerHTML = `${ac ? `<select class="acsel" id="acSel">${(S.feed.aircraft || []).map(a => `<option value="${a.id}" ${a.id === ac.id ? 'selected' : ''}>✈ ${esc(a.reg)}${a.id === home ? ' (this iPad)' : ''}</option>`).join('')}<option value="__list">All aircraft…</option></select>` : `<div class="seg"><button class="${S.tab === 'ac' ? 'on' : ''}" data-t="ac">✈ Aircraft</button></div>`}
-    <div class="seg">${views.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
-    ${ac && S.tab === 'log' ? `<span class="vr"></span><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button><button class="btn" id="npc">⚙ Power check</button>${ac.bvOn ? '<button class="btn" id="nbv" title="Bleed valve check">🌀 BV check</button>' : ''}<button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
+    ${views.length ? `<div class="seg">${views.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>` : ''}
+    ${ac ? `<button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button>` : ''}
+    <div class="seg"><button class="${S.tab === 'out' ? 'on' : ''}" data-t="out">📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}</button></div>
+    ${ac ? `<span class="vr"></span><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
+  if (ac) { $('#nl').onclick = () => { if (S.tab !== 'log') { S.tab = 'log'; render(); } lineForm(ac, curPage(ac)); };
+    $('#ndf').onclick = () => defectForm(ac, curPage(ac), null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' });
+    $('#pdf').onclick = () => pagePdf(curPage(ac), ac).catch(e => toast('PDF: ' + e.message, true)); }
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
@@ -442,36 +447,51 @@ function pageTable(pg, ac) {
   const end = after.length ? after[after.length - 1] : (liveBf(pg, ac) || pg.bf);
   const tf = P.map((p, i) => { const k = p || 1;
     return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="5"${rowspan} style="text-align:right">PAGE TOTAL / TRANSFER TO THE FOLLOWING PAGE →</td><td${rowspan}>${fH2(sum.flight)}</td><td${rowspan}>${fH(sum.air)}</td><td${rowspan}>${fH(end.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${fC((sum.e[k] || {}).ng)}</td><td>${fC(((end.e || {})[k] || {}).ng)}</td><td>${fC((sum.e[k] || {}).np)}</td><td>${fC(((end.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}>${fC(sum.land)}</td><td${rowspan}>${fC(end.land)}</td><td${rowspan}>${fC(sum.sling)}</td><td${rowspan}>${fC(end.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
-  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${bfRows}${lines || `<tr><td colspan="${(twin ? 21 : 20) - (ac.crd ? 0 : 1)}" class="muted" style="padding:14px">No line on this page yet — tap “＋ New line”.</td></tr>`}${tf}</tbody></table></div>`;
+  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${pg.closed ? '' : prevFlightRows(ac, twin, P, E)}${bfRows}${lines}${tf}</tbody></table></div>`;
 }
 
+// the last two flights in Boreal MX's flight log, greyed, above the brought-forward line — for the pilot's reference
+function prevFlightRows(ac, twin, P, E) {
+  const F = ac.prevFlights || []; if (!F.length) return '';
+  const rowspan = twin ? ` rowspan="${P.length}"` : '', cols = (twin ? 21 : 20) - (ac.crd ? 0 : 1);
+  return `<tr class="ref-h"><td colspan="${cols}">PREVIOUS TWO FLIGHT ENTRIES</td></tr>` + F.map(f => P.map((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, ft = String(f.remark || '').split(',')[0];
+    return `<tr class="ref ${i ? 'sub' : ''}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(f.date))}${f.page ? `<div class="small">p. ${esc(f.page)}</div>` : ''}</td><td class="l"${rowspan}>${esc(ft)}</td><td class="l"${rowspan}>${esc(f.by || '')}</td><td${rowspan}>${esc(f.up || '')}</td><td${rowspan}>${esc(f.down || '')}</td><td${rowspan}>${has(f.flight) ? fH2(f.flight) : ''}</td><td${rowspan}>${fH(f.air)}</td><td${rowspan}><b>${fH(f.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${num(d.ng) ? fC(d.ng) : ''}</td><td></td><td>${num(d.np) ? fC(d.np) : ''}</td><td></td>${i ? '' : `<td${rowspan}>${num(f.land) ? fC(f.land) : ''}</td><td${rowspan}></td><td${rowspan}>${num(f.sling) ? fC(f.sling) : ''}</td><td${rowspan}></td><td${rowspan}>${esc(f.wb || '')}</td>${ac.crd ? `<td${rowspan}>${esc(f.crd || '')}</td>` : ''}<td${rowspan} class="small">${esc(f.by || '')}${f.licence ? ' · ' + esc(f.licence) : ''}</td><td class="stc"${rowspan}></td>`}</tr>`; }).join('')).join('');
+}
+// the last two pilot entries + inspections done by maintenance since those flights (from Boreal MX), greyed, at the top of the entries
+const prevEntryRows = ac => (ac.prevEntries || []).map(x => `<tr class="ref"><td>${esc(fD(x.date))}</td><td>${esc(x.ref)}</td><td>${x.type !== 'defect' ? `<span class="why">${esc(PREV_T[x.type] || 'Entry')}</span><br>` : ''}${esc(x.desc)}${x.wb ? `<div class="small muted">W&amp;B Ref. # ${esc(x.wb)}</div>` : ''}</td><td>${esc(x.action || (x.type === 'defect' ? '(' + (x.status || 'Open') + ')' : ''))}</td><td class="small">${esc(x.by)}</td></tr>`).join('');
+// last power check and bleed valve check: the one on this page if signed, else the last one recorded in Boreal MX
+function lastChecks(pg, ac) {
+  const L = ac.lastChecks || {}, out = [];
+  const pw = [...(pg.power || [])].reverse().find(x => x.sig), bv = [...(pg.bvc || [])].reverse().find(x => x.sig);
+  const res = x => x.sig && x.sig.ame ? (x.posted ? (x.result || 'Certified by the AME') : 'Waiting for the AME') : x.sig ? 'Signed by ' + x.sig.name : '';
+  if (pw) out.push({ what: 'Power check', date: pw.date, ttaf: pw.hrs, page: pg.no, rows: pw.rows.filter(r => !r.skip).map(r => ({ eng: `${r.label || 'Engine'}${r.sn ? ' S/N ' + r.sn : ''}`, desc: pwFOf(ac).filter(([k]) => r[k]).map(([k, l]) => `${l} ${r[k]}`).join(' · '), res: '' })), by: res(pw) });
+  else if (L.power) out.push(Object.assign({ what: 'Power check' }, L.power));
+  if (ac.bvOn || L.bv || bv) { if (bv) out.push({ what: 'Bleed valve check', date: bv.date, ttaf: bv.hrs, page: pg.no, rows: bv.rows.filter(r => !r.skip).map(r => ({ eng: `${r.label || 'Engine'}${r.sn ? ' S/N ' + r.sn : ''}`, desc: `BV closed: Ng ${r.cng ?? r.ng ?? ''} % · OAT ${r.coat ?? r.oat ?? ''} °C — BV open: Ng ${r.ong ?? ''} % · OAT ${r.ooat ?? ''} °C`, res: '' })), by: res(bv) });
+    else if (L.bv) out.push(Object.assign({ what: 'Bleed valve check' }, L.bv)); else if (ac.bvOn) out.push({ what: 'Bleed valve check', date: '', rows: [], by: '' }); }
+  return out;
+}
+const lastChecksCard = (pg, ac) => { const C = lastChecks(pg, ac); return C.length ? `<div class="card ref-card"><h2>⚙ Last power check &amp; bleed valve check</h2><table class="fc"><thead><tr><th>Check</th><th>Date</th><th>TTAF</th><th>Engine</th><th>Readings</th><th>Result / signed</th></tr></thead><tbody>${C.map(c => (c.rows.length ? c.rows : [{ eng: '', desc: c.date ? '' : 'Not recorded yet', res: '' }]).map((r, i) => `<tr>${i ? '' : `<td rowspan="${c.rows.length || 1}"><b>${esc(c.what)}</b>${c.page ? `<div class="small muted">page ${esc(c.page)}</div>` : ''}</td><td rowspan="${c.rows.length || 1}">${esc(fD(c.date))}</td><td rowspan="${c.rows.length || 1}">${esc(c.ttaf ?? '')}</td>`}<td class="small">${esc(r.eng)}</td><td class="small">${esc(r.desc)}</td><td class="small">${esc([r.res, i ? '' : c.by].filter(Boolean).join(' — '))}</td></tr>`).join('')).join('')}</tbody></table></div>` : ''; };
 function renderLog() {
   const ac = acOf(S.acId), pg = curPage(ac), twin = isTwin(ac);
   const full = pg.lines.length >= LINES_PER_PAGE;
-  const pwDue = ac.lastPower ? `Last power check ${fD(ac.lastPower.date)} at ${fH(ac.lastPower.hrs)} h${ac.lastPower.dueHrs ? ` · next due by <b>${fH(ac.lastPower.dueHrs)}</b> h` : ''}` : 'No power check on record';
+  const pwDue0 = ac.lastPower ? `Last power check ${fD(ac.lastPower.date)} at ${fH(ac.lastPower.hrs)} h${ac.lastPower.dueHrs ? ` · next due by <b>${fH(ac.lastPower.dueHrs)}</b> h` : ''}` : 'No power check on record';
   const home = LS.get('home', null);
   $('#main').innerHTML = `${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
     <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">${esc(ac.reg)} <span class="muted" style="font-weight:500;font-size:16px">${esc(ac.type)} · ${esc(ac.book)} · log book # ${esc(ac.logBook)} · page Nº <b>${pg.no}</b></span></h1></div>
     ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
     <div class="bar" style="margin-bottom:10px"><div class="sp"></div>${full ? '<button class="btn navy" id="np">Start next page →</button>' : `<span class="small muted">${pg.lines.length} / ${LINES_PER_PAGE} lines</span>`}</div>
     <div class="card" style="padding:8px">${pageTable(pg, ac)}</div>
-    <div class="card"><h2>⚠ Defects / AWC / configuration — page ${pg.no}</h2>${pg.defects.length ? `<table class="fc"><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th></th></tr></thead><tbody>${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
+    <div class="card"><h2>⚠ AWC / Inspections / Configuration Change / Defects — page ${pg.no}</h2>${pg.defects.length || (!pg.closed && (ac.prevEntries || []).length) ? `<table class="fc ents"><colgroup><col style="width:92px"><col style="width:82px"><col style="width:30%"><col><col style="width:150px"></colgroup><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th></th></tr></thead><tbody>${!pg.closed && (ac.prevEntries || []).length ? `<tr class="ref-h"><td colspan="5">PREVIOUS ENTRIES</td></tr>${prevEntryRows(ac)}${pg.defects.length ? `<tr class="ref-h"><td colspan="5">THIS PAGE</td></tr>` : ''}` : ''}${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
         <div class="small muted" style="margin-top:8px">Defects are numbered with the page number followed by “-” and 1, 2, 3…</div></div>
-    ${ac.bvOn ? `<div class="card"><h2>🌀 Bleed valve check</h2>${(pg.bvc || []).length ? bvTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}<div class="small muted" style="margin-top:6px">The pilot sends Ng, OAT and the BV position (not signed); the AME certifies PASS / FAIL in Boreal MX and it goes in the engine logbook.</div></div>` : ''}
-    <div class="card"><h2>⚙ Power check</h2><div class="small muted" style="margin-bottom:8px">${pwDue}</div>${pg.power.length ? powerTable(pg, ac) : '<div class="muted small">None entered on this page.</div>'}</div>
+    ${lastChecksCard(pg, ac)}
     ${(() => { const old = Object.values(S.pages).filter(p => p.acId === ac.id && p.closed).sort((a, b) => b.no - a.no); return old.length ? `<div class="card"><h2>📁 Past pages saved on this iPad</h2><div class="bar">${old.map(p => `<button class="btn sm" data-old="${p.id}">🖨 Page ${p.no} · ${esc(fD((p.lines[0] || {}).date))}${p.lines.length > 1 ? ' – ' + esc(fD(p.lines[p.lines.length - 1].date)) : ''}</button>`).join('')}</div></div>` : ''; })()}`;
-  $('#nl') && ($('#nl').onclick = () => lineForm(ac, pg));
   $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
-  $('#npc').onclick = () => powerForm(ac, pg);
-  $('#pdf').onclick = () => printPage(pg, ac);
-  $$('[data-old]').forEach(b => b.onclick = () => printPage(S.pages[b.dataset.old], ac));
-  $('#ndf').onclick = () => defectForm(ac, pg, null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' });
+  $$('[data-old]').forEach(b => b.onclick = () => pagePdf(S.pages[b.dataset.old], ac).catch(e => toast('PDF: ' + e.message, true)));
   $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { snap(`Close page ${pg.no}`); pg.bf = liveBf(pg, ac) || pg.bf; pg.closed = nowIso(); save(); render(); } });
   $$('[data-line]').forEach(r => r.onclick = () => lineForm(ac, pg, pg.lines.find(L => L.id === r.dataset.line)));
   $$('[data-def]').forEach(r => r.onclick = () => defectForm(ac, pg, pg.defects.find(d => d.id === r.dataset.def)));
   $$('[data-pw]').forEach(r => r.onclick = () => powerForm(ac, pg, pg.power.find(d => d.id === r.dataset.pw)));
   $$('[data-bv]').forEach(r => r.onclick = () => bvForm(ac, pg, pg.bvc.find(d => d.id === r.dataset.bv)));
-  $('#nbv') && ($('#nbv').onclick = () => bvForm(ac, pg));
 }
 
 /* ---------- locations: Operations' list from Boreal MX + the ones typed on this iPad ---------- */
@@ -548,7 +568,7 @@ function lineForm(ac, pg, L0) {
 }
 
 /* ---------- bleed valve check (AS350 B2 …): Ng, OAT, BV position per engine — PASS / FAIL by the AME in Boreal MX ---------- */
-const BV_F = [['ng', 'Ng (%)'], ['oat', 'OAT (°C)'], ['bvpos', 'BV position']];
+const BV_F = [['cng', 'BV CLOSED — Ng (%)'], ['coat', 'BV CLOSED — OAT (°C)'], ['ong', 'BV OPEN — Ng (%)'], ['ooat', 'BV OPEN — OAT (°C)']];
 function bvTable(pg, ac) {
   return `<div class="paper"><table class="log" style="min-width:600px"><thead><tr><th>Date</th><th>Hours</th><th>Engine</th>${BV_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Result (AME)</th></tr></thead><tbody>${(pg.bvc || []).map(bv => bv.rows.map((r, i) => `<tr class="pick ${i ? 'sub' : ''}" data-bv="${bv.id}">${i ? '' : `<td rowspan="${bv.rows.length}">${esc(fD(bv.date))}</td><td rowspan="${bv.rows.length}">${esc(bv.hrs)}</td>`}<td>${esc(r.label)}<br><span class="small">${esc(r.sn)}</span></td>${BV_F.map(([k]) => `<td>${esc(r[k])}</td>`).join('')}${i ? '' : `<td rowspan="${bv.rows.length}">${ameTag(bv)}</td>`}</tr>`).join('')).join('')}</tbody></table></div>`;
 }
@@ -558,7 +578,8 @@ function bvForm(ac, pg, b0) {
   modal(`<h2>🌀 Bleed valve check — ${esc(ac.reg)}</h2>${bv.returned ? `<div class="warnbox" style="margin-bottom:10px"><b>Returned by the office:</b> ${esc(bv.returned.reason)}</div>` : ''}
     <div class="grid g2">${fld('Date performed', 'date', bv.date, { type: 'date', ro: locked })}${nfld('Hours (TTAF)', 'hrs', bv.hrs, { ro: locked })}</div>
     ${bv.rows.map((r, i) => `<div class="eng" data-row="${i}" style="margin-top:10px"><div class="h">${esc(r.label)} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(r.sn)}</span>${twin ? `<label class="chk" style="float:right;font-weight:500;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="skip" ${r.skip ? 'checked' : ''} ${locked ? 'disabled' : ''}> not done today</label>` : ''}</div>
-      <div class="grid g3">${nfld('Ng (%)', 'ng', r.ng, { ro: locked })}${nfld('OAT (°C)', 'oat', r.oat, { ro: locked, inputmode: 'text' })}<label class="f">BV position<select data-k="bvpos" ${locked ? 'disabled' : ''}><option value=""></option>${['Open', 'Closed'].map(o => `<option ${r.bvpos === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div></div>`).join('')}
+      <div class="bvset"><div class="bvp c">BV <b>CLOSED</b></div><div class="grid g2">${nfld('Ng (%)', 'cng', r.cng ?? r.ng, { ro: locked })}${nfld('OAT (°C)', 'coat', r.coat ?? r.oat, { ro: locked, inputmode: 'text' })}</div></div>
+      <div class="bvset"><div class="bvp o">BV <b>OPEN</b></div><div class="grid g2">${nfld('Ng (%)', 'ong', r.ong, { ro: locked })}${nfld('OAT (°C)', 'ooat', r.ooat, { ro: locked, inputmode: 'text' })}</div></div></div>`).join('')}
     ${bv.posted ? `<div class="okbox" style="margin-top:10px">${ameTag(bv)}</div>` : ''}
     <div class="small muted" style="margin-top:10px">Send the readings to maintenance: the AME reviews them, certifies the check in Boreal MX and the result comes back here.</div>
     <div class="bar" style="margin-top:16px">${b0 && (!b0.sentAt || (b0.returned && !b0.posted)) ? '<button class="btn danger" data-del>Delete</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : '<button class="btn pri" data-sg>📤 Send to maintenance</button>'}</div>`, (b, close) => {
@@ -568,7 +589,7 @@ function bvForm(ac, pg, b0) {
       bv.date = $('[data-k=date]', b).value; bv.hrs = $('[data-k=hrs]', b).value;
       $$('[data-row]', b).forEach(el => { const r = bv.rows[+el.dataset.row]; BV_F.forEach(([k]) => r[k] = (($(`[data-k="${k}"]`, el) || {}).value || '').trim()); const sk = $('[data-k=skip]', el); r.skip = !!(sk && sk.checked); });
       const done = bv.rows.filter(r => !r.skip); if (!done.length) return toast('Enter at least one engine', true);
-      if (done.some(r => !r.ng || !r.oat || !r.bvpos)) return toast('Enter the Ng, OAT and BV position for each engine checked', true);
+      if (done.some(r => !r.cng || !r.coat || !r.ong || !r.ooat)) return toast('Enter the Ng and OAT with the BV closed and with the BV open', true); done.forEach(r => { delete r.ng; delete r.oat; delete r.bvpos; });
       snap('Send the bleed valve check'); bv.sig = ameSend(); bv.ame = true; delete bv.sentAt; delete bv.returned; delete bv.posted; delete bv.result; if (!pg.bvc) pg.bvc = []; const i = pg.bvc.findIndex(x => x.id === bv.id); i < 0 ? pg.bvc.push(bv) : pg.bvc[i] = bv; save(); close(); render(); toast('Sent to maintenance — the AME certifies it in Boreal MX'); trySend();
     });
   });
@@ -607,7 +628,7 @@ function powerForm(ac, pg, pw0) {
 
 /* ---------- defect / AWC entry (numbered page-1, page-2 …) ---------- */
 /* ---------- bottom half of the page: entries — left “what needs to be done / what was checked”, right “action taken” ---------- */
-const ENT_T = { defect: 'Defect', awc: 'AWC — daily airworthiness check', config: 'Configuration change (W&B)', other: 'Other entry' };
+const ENT_T = { defect: 'Defect', awc: 'AWC — daily airworthiness check', config: 'Configuration change (W&B)', other: 'Other entry' }, PREV_T = { insp: 'Inspection', awc: 'AWC', config: 'Configuration', other: 'Entry' };
 const entType = d => d.type || 'defect';
 const wbCfgs = ac => ac.configs || [];
 const cfgTxt = c => `W&B Ref. # ${c.no}${c.desc ? ' — ' + c.desc : ''}`;
@@ -662,6 +683,84 @@ function fitPrint() {
   const sc = Math.min(1, 730 / h); if (sc < 0.55) return;
   o.classList.add('fit'); o.style.setProperty('--sc', sc.toFixed(4)); o.style.setProperty('--tx', Math.ceil(h * sc) + 'px');
 }
+/* ---------- the journey-log page as a real landscape PDF (jsPDF, saved on the iPad by the app: works offline) ---------- */
+function loadPdfLib() { if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable) return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'pdf.js'; s.onload = () => window.jspdf ? ok(window.jspdf.jsPDF) : no(new Error('PDF tool did not load')); s.onerror = () => no(new Error('PDF tool not available — connect once and tap ↻ Refresh')); document.head.appendChild(s); }); }
+async function pagePdf(pg, ac) {
+  const win = (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })();
+  if (win) try { win.document.write('<p style="font:16px Arial;padding:20px">Making the PDF…</p>'); } catch (e) { }
+  let jsPDF; try { jsPDF = await loadPdfLib(); } catch (e) { if (win) win.close(); toast(e.message + ' — using the print view instead', true); return printPage(pg, ac); }
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' }), W = 792, H = 612, M = 24, NAVY = [21, 39, 64], GREEN = [30, 123, 52];
+  const twin = isTwin(ac), P = engPositions(ac), E = ac.engines || [], { after } = runTotals(pg, ac), sum = pageSum(pg, ac), bf = liveBf(pg, ac) || pg.bf, end = after.length ? after[after.length - 1] : bf;
+  const ngH = (E[0] || {}).ngName || 'NG', npH = (E[0] || {}).npName || 'NP', eL = p => (E.find(x => x.pos === p) || {}).label || '';
+  const wh = g => g ? new Date(g.at).toLocaleString([], { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const sigT = x => !x || !x.sig ? '' : x.sig.ame ? `Sent for AME review — ${x.sig.name}${x.posted ? '\n' + (x.result || 'Certified by the AME') : '\nWaiting for the AME'}` : `${x.sig.name}\n${wh(x.sig)}`;
+  const stamp = (x, y, g) => { const w = 44, h = 22; doc.setDrawColor(...GREEN); doc.setFillColor(238, 248, 240); doc.setLineWidth(1.2); doc.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
+    if (S.feed.logo) try { doc.saveGraphicsState && doc.saveGraphicsState(); doc.setGState && doc.setGState(new doc.GState({ opacity: 0.35 })); doc.addImage(S.feed.logo, 'PNG', x + 2, y + 2, w - 4, h - 4, undefined, 'FAST'); doc.restoreGraphicsState && doc.restoreGraphicsState(); } catch (e) { }
+    doc.setTextColor(...GREEN); doc.setFont('helvetica', 'bold'); doc.setFontSize(4.6); doc.text('PILOT', x + w / 2, y + 6, { align: 'center' }); doc.setFontSize(6.6); doc.text(String(g.licence || '—'), x + w / 2, y + 13.5, { align: 'center' });
+    doc.setFontSize(4.4); doc.text(pInit(g.name), x + w / 2, y + 19.5, { align: 'center' }); doc.setTextColor(0); doc.setFont('helvetica', 'normal'); };
+  const sigCols = new WeakMap();   // cell → signature to stamp
+  const drawStamp = d => { const g = d.cell.raw && d.cell.raw._sig; if (d.section === 'body' && g && !g.ame) stamp(d.cell.x + 3, d.cell.y + (d.cell.height - 22) / 2, g); };
+  const sc = (txt, g) => ({ content: txt, _sig: g, styles: g && !g.ame ? { cellPadding: { left: 50, top: 3, right: 3, bottom: 3 } } : {} });
+  // header
+  const head = () => { doc.setFillColor(...NAVY); doc.rect(0, 0, W, 34, 'F');
+    if (S.feed.logo) try { doc.addImage(S.feed.logo, 'PNG', M, 5, 40, 24, undefined, 'FAST'); } catch (e) { }
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('PHOENIX HELI-FLIGHT', M + 48, 16); doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.text(String(ac.book || 'JOURNEY LOG'), M + 48, 27);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(`A/C ${ac.reg}   ·   LOG BOOK # ${ac.logBook || '—'}   ·   PAGE Nº ${pg.no}`, W - M, 21, { align: 'right' }); doc.setTextColor(0); doc.setFont('helvetica', 'normal'); };
+  const base = { theme: 'grid', margin: { left: M, right: M, top: 44, bottom: 26 }, styles: { font: 'helvetica', fontSize: 7, cellPadding: 3, valign: 'middle', halign: 'center', lineColor: [150, 158, 170], lineWidth: 0.4, overflow: 'linebreak' },
+    headStyles: { fillColor: [232, 236, 242], textColor: 20, fontStyle: 'bold', fontSize: 6.3, lineColor: [150, 158, 170], lineWidth: 0.4 }, didDrawPage: head, didDrawCell: drawStamp };
+  const title = (t, y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text(t, M, y); doc.setTextColor(0); doc.setFont('helvetica', 'normal'); };
+  // 1. the lines
+  const cols = 18 + (twin ? 1 : 0) + (ac.crd ? 1 : 0), rs = twin ? P.length : 1;
+  const H1 = [{ content: 'DATE', rowSpan: 2 }, { content: 'DEPARTURE /\nDESTINATION', rowSpan: 2 }, { content: 'CREW', rowSpan: 2 }, { content: 'UP\nTIME', rowSpan: 2 }, { content: 'DOWN\nTIME', rowSpan: 2 }, { content: 'FLIGHT\nTIME', rowSpan: 2 }, { content: 'AIR\nTIME', rowSpan: 2 }, { content: 'TOTAL AIR TIME\nSINCE MFR', rowSpan: 2 },
+    ...(twin ? [{ content: 'ENG', rowSpan: 2 }] : []), { content: ngH, colSpan: 2 }, { content: npH, colSpan: 2 }, { content: 'LANDINGS', colSpan: 2 }, { content: 'SLINGS', colSpan: 2 }, { content: 'W&B\nREF. #', rowSpan: 2 }, ...(ac.crd ? [{ content: 'CRD', rowSpan: 2 }] : []), { content: 'SIGNATURE / LICENCE', rowSpan: 2 }];
+  const H2 = ['DAY', 'TOTAL', 'DAY', 'TOTAL', 'DAY', 'TOTAL', 'DAY', 'TOTAL'];
+  const body = [], grey = { fillColor: [244, 245, 247], textColor: [100, 108, 118], fontStyle: 'italic' }, bold = { fontStyle: 'bold', fillColor: [246, 247, 249] };
+  if (!pg.closed && (ac.prevFlights || []).length) { body.push([{ content: 'PREVIOUS TWO FLIGHT ENTRIES', colSpan: cols, styles: { halign: 'left', fontStyle: 'bold', fontSize: 6.3, fillColor: [233, 236, 241], textColor: [75, 85, 99] } }]);
+    for (const f of ac.prevFlights) P.forEach((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, c = x => ({ content: x, styles: grey });
+      body.push([...(i ? [] : [c(fD(f.date) + (f.page ? '\np. ' + f.page : '')), { content: String(f.remark || '').split(',')[0], styles: Object.assign({ halign: 'left' }, grey) }, c(f.by || ''), c(f.up || ''), c(f.down || ''), c(has(f.flight) ? fH2(f.flight) : ''), c(fH(f.air)), c(fH(f.ttaf))].map(x => Object.assign(x, { rowSpan: rs }))),
+        ...(twin ? [c(eL(p))] : []), c(num(d.ng) ? fC(d.ng) : ''), c(''), c(num(d.np) ? fC(d.np) : ''), c(''),
+        ...(i ? [] : [c(num(f.land) ? fC(f.land) : ''), c(''), c(num(f.sling) ? fC(f.sling) : ''), c(''), c(f.wb || ''), ...(ac.crd ? [c(f.crd || '')] : []), c((f.by || '') + (f.licence ? '\n' + f.licence : ''))].map(x => Object.assign(x, { rowSpan: rs })))]); }); }
+  P.forEach((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {}, b = x => ({ content: x, styles: bold });
+    body.push([...(i ? [] : [{ content: 'TOTAL BROUGHT FORWARD', colSpan: 7, rowSpan: rs, styles: Object.assign({ halign: 'right' }, bold) }, Object.assign(b(fH(bf.ttaf)), { rowSpan: rs })]), ...(twin ? [b(eL(p))] : []), b(''), b(fC(e.ng)), b(''), b(fC(e.np)),
+      ...(i ? [] : [b(''), b(fC(bf.land)), b(''), b(fC(bf.sling)), { content: '', colSpan: 2 + (ac.crd ? 1 : 0), rowSpan: rs, styles: bold }].map(x => (x.rowSpan = rs, x)))]); });
+  pg.lines.forEach((L, n) => { const a = after[n], ret = L.returned && !L.posted;
+    P.forEach((p, i) => { const k = p || 1, d = L.e[k] || {}, c = x => ({ content: x, styles: ret ? { textColor: [180, 83, 9] } : {} });
+      body.push([...(i ? [] : [c(fD(L.date)), Object.assign(c(`${L.from || ''}${L.to ? ' – ' + L.to : ''}${L.note ? '\nNote: ' + L.note : ''}${ret ? '\n(returned by the office — not counted)' : ''}`), { styles: { halign: 'left', textColor: ret ? [180, 83, 9] : 20 } }), c(L.crew || ''), c(L.up || ''), c(L.down || ''), c(has(L.flight) ? fH2(L.flight) : ''), c(has(L.air) ? fH(L.air) : ''), { content: fH(a.ttaf), styles: { fontStyle: 'bold' } }].map(x => (x.rowSpan = rs, x))),
+        ...(twin ? [c(eL(p))] : []), c(has(d.ng) ? fC(d.ng) : ''), c(fC(a.e[k].ng)), c(has(d.np) ? fC(d.np) : ''), c(fC(a.e[k].np)),
+        ...(i ? [] : [c(has(L.land) ? fC(L.land) : ''), c(fC(a.land)), c(has(L.sling) ? fC(L.sling) : ''), c(fC(a.sling)), c(L.wb || ''), ...(ac.crd ? [c(L.crd || '')] : []), sc(sigT(L), L.sig)].map(x => (x.rowSpan = rs, x)))]); }); });
+  P.forEach((p, i) => { const k = p || 1, b = x => ({ content: x, styles: bold });
+    body.push([...(i ? [] : [{ content: 'PAGE TOTAL / TRANSFER\nTO THE FOLLOWING PAGE', colSpan: 5, rowSpan: rs, styles: Object.assign({ halign: 'right' }, bold, { fontSize: 6.2 }) }, b(fH2(sum.flight)), b(fH(sum.air)), b(fH(end.ttaf))].map(x => (x.rowSpan = rs, x))), ...(twin ? [b(eL(p))] : []), b(fC((sum.e[k] || {}).ng)), b(fC(((end.e || {})[k] || {}).ng)), b(fC((sum.e[k] || {}).np)), b(fC(((end.e || {})[k] || {}).np)),
+      ...(i ? [] : [b(fC(sum.land)), b(fC(end.land)), b(fC(sum.sling)), b(fC(end.sling)), { content: '', colSpan: 2 + (ac.crd ? 1 : 0), styles: bold }].map(x => (x.rowSpan = rs, x)))]); });
+  if (!pg.lines.length) body.splice(body.length - P.length, 0, [{ content: 'No line on this page yet.', colSpan: cols, styles: { textColor: 130, fontStyle: 'italic' } }]);
+  const cw = { 0: { cellWidth: 40 }, 1: { cellWidth: 74 }, 2: { cellWidth: 50 } }; cw[cols - 1] = { cellWidth: 112, halign: 'left' };
+  doc.autoTable(Object.assign({}, base, { head: [H1, H2], body, startY: 44, columnStyles: cw, rowPageBreak: 'avoid' }));
+  let y = doc.lastAutoTable.finalY + 16;
+  // 2. AWC / inspections / configuration change / defects — previous entries (grey) then this page; long inspection entries run on to the next sheet
+  title(`AWC / INSPECTIONS / CONFIGURATION CHANGE / DEFECTS — numbered ${pg.no}-1, ${pg.no}-2 …`, y);
+  const sub = t => [{ content: t, colSpan: 5, styles: { halign: 'left', fontStyle: 'bold', fontSize: 6.3, fillColor: [233, 236, 241], textColor: [75, 85, 99] } }];
+  const prevE = !pg.closed ? (ac.prevEntries || []) : [], ents = [];
+  if (prevE.length) { ents.push(sub('PREVIOUS ENTRIES')); prevE.forEach(x => ents.push([fD(x.date), x.ref, (x.type !== 'defect' ? (PREV_T[x.type] || 'Entry') + ': ' : '') + x.desc + (x.wb ? `\nW&B Ref. # ${x.wb}` : ''), x.action || (x.type === 'defect' ? '(' + (x.status || 'Open') + ')' : ''), x.by].map(c => ({ content: c, styles: grey })))); if (pg.defects.length) ents.push(sub('THIS PAGE')); }
+  pg.defects.forEach(d => ents.push([fD(d.date), d.ref, (entType(d) !== 'defect' ? ENT_T[entType(d)] + '\n' : '') + d.desc, (d.action || '') + (d.wb && entType(d) !== 'defect' ? `\nW&B Ref. # ${d.wb}` : ''), sc(sigT(d), d.sig)]));
+  if (!pg.defects.length) ents.push([{ content: 'None entered on this page.', colSpan: 5, styles: { textColor: 130 } }]);
+  doc.autoTable(Object.assign({}, base, { startY: y + 5, head: [['DATE', 'REF', 'ENTRY — TO BE DONE / CHECKED', 'ACTION TAKEN', 'SIGNATURE / BY']], body: ents, rowPageBreak: 'auto',
+    columnStyles: { 0: { cellWidth: 50 }, 1: { cellWidth: 52 }, 2: { cellWidth: 210, halign: 'left' }, 3: { halign: 'left' }, 4: { cellWidth: 150, halign: 'left' } } })); y = doc.lastAutoTable.finalY + 16;
+  // 3. pilot tasks done on this page
+  if ((pg.tasks || []).some(t => t.sig)) { title('PILOT TASKS DONE', y);
+    doc.autoTable(Object.assign({}, base, { startY: y + 5, head: [['DATE', 'TASK', 'HOURS', 'W&B REF. #', 'SIGNATURE']], body: pg.tasks.filter(t => t.sig).map(t => [fD(t.date), t.name + (t.remark ? ' — ' + t.remark : ''), t.hrs, t.wb, sc(sigT(t), t.sig)]), columnStyles: { 1: { halign: 'left' }, 4: { cellWidth: 150, halign: 'left' } } })); y = doc.lastAutoTable.finalY + 16; }
+  // 4. at the bottom: the last power check and bleed valve check
+  const LC = lastChecks(pg, ac);
+  if (LC.length) { if (y > H - 90) { doc.addPage(); y = 52; } title('LAST POWER CHECK & BLEED VALVE CHECK', y);
+    doc.autoTable(Object.assign({}, base, { startY: y + 5, head: [['CHECK', 'DATE', 'TTAF', 'ENGINE', 'READINGS', 'RESULT / SIGNED']],
+      body: LC.flatMap(c => (c.rows.length ? c.rows : [{ eng: '', desc: c.date ? '' : 'Not recorded yet', res: '' }]).map((r, i) => [...(i ? [] : [c.what + (c.page ? `\npage ${c.page}` : ''), fD(c.date), String(c.ttaf ?? '')].map(v => ({ content: v, rowSpan: c.rows.length || 1 }))), r.eng, r.desc, [r.res, i ? '' : c.by].filter(Boolean).join(' — ')])),
+      columnStyles: { 0: { cellWidth: 80, fontStyle: 'bold' }, 1: { cellWidth: 50 }, 2: { cellWidth: 45 }, 3: { cellWidth: 95 }, 4: { halign: 'left' }, 5: { cellWidth: 170, halign: 'left' } } })); }
+  // footer on every sheet
+  const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(110);
+    doc.text(`${ac.reg} · journey log page ${pg.no} · ${pg.closed ? 'page closed ' + fD(pg.closed.slice(0, 10)) : 'page open'} · printed ${new Date().toLocaleString()}`, M, H - 12); doc.text(`Sheet ${i} of ${n}`, W - M, H - 12, { align: 'right' }); doc.setTextColor(0); }
+  const name = `${ac.reg} journey log page ${pg.no}.pdf`, blob = doc.output('blob'), url = URL.createObjectURL(blob);
+  if (win && !win.closed) { win.location.href = url; } else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  setTimeout(() => URL.revokeObjectURL(url), 120000); return blob;
+}
 function printPage(pg, ac) {
   const sigCell = x => x && x.sig ? (x.sig.ame ? `Sent for AME review by ${esc(x.sig.name)} (${esc(x.sig.licence)}) ${sigWhen(x.sig)}${x.posted ? ' — ' + esc(x.result || 'certified by the AME') : ' — waiting for the AME'}` : `${pStamp(x.sig, .8)} ${esc(x.sig.name)} · signed ${sigWhen(x.sig)}`) : '';
   $('#prt').innerHTML = `<div class="prti"><div class="ph"><b>PHOENIX HELI-FLIGHT</b><b>${esc(ac.book)}</b><span>A/C REG <b>${esc(ac.reg)}</b></span><span>LOG BOOK # <b>${esc(ac.logBook)}</b></span><span>PAGE Nº <b>${pg.no}</b></span></div>
@@ -698,7 +797,7 @@ function fcTable(ac, pg, rows, cls) {
     .concat(local.map(d => `<tr><td colspan="3"><b>${esc(d.ref)}</b> · ${esc(fD(d.date))} — ${esc(d.desc)}</td><td class="r"><span class="tag signed">Not yet posted</span></td></tr>`));
   const wait = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => [...(p.power || []).map(x => ['⚙ Power check', x]), ...(p.bvc || []).map(x => ['🌀 Bleed valve check', x])]).filter(([, x]) => x.ame && x.sig && !x.posted)
     .sort((a, b) => String(a[1].date).localeCompare(b[1].date));
-  const waitRows = wait.length ? `<tr class="sec"><th>⏳ Waiting for the AME to certify</th><th class="r">Done on</th><th class="r">Hours</th><th></th></tr>` + wait.map(([n, x]) => `<tr><td><b>${n}</b>${x.returned ? `<div class="small" style="color:var(--warn)">Returned: ${esc(x.returned.reason || '')} — open it on the page to redo it</div>` : ''}</td><td class="r">${esc(fD(x.date))}</td><td class="r">${esc(x.hrs)}</td><td class="r">${ameTag(x)}</td></tr>`).join('') : '';
+  const waitRows = wait.length ? `<tr class="sec"><th>⏳ Waiting for the AME to certify</th><th class="r">Done on</th><th class="r">Hours</th><th></th></tr>` + wait.map(([n, x]) => `<tr class="pick" data-wt="${x.id}" style="cursor:pointer"><td><b>${n}</b>${x.returned ? `<div class="small" style="color:var(--warn)">Returned: ${esc(x.returned.reason || '')} — tap to redo it</div>` : ''}</td><td class="r">${esc(fD(x.date))}</td><td class="r">${esc(x.hrs)}</td><td class="r">${ameTag(x)}</td></tr>`).join('') : '';
   return `<table class="fc fct"><colgroup><col><col style="width:170px"><col style="width:150px"><col style="width:190px"></colgroup><tbody>${waitRows}${body}
     <tr class="sec"><th colspan="4">Defects</th></tr>${dfs.join('') || '<tr><td colspan="4"><b style="color:var(--ok,#1e7b34)">✓ No defects</b></td></tr>'}</tbody></table>`;
 }
@@ -709,6 +808,7 @@ function renderForecast() {
   const rows = (ac.forecast || []).map(f => { const rem = has(f.dueH) ? num(f.dueH) - tt : null, days = f.dueD ? Math.round((new Date(f.dueD) - new Date(today())) / 864e5) : null;
       const cc = has(f.dueC) ? curC(f.cKey) : null, remC = has(f.dueC) ? (cc != null ? num(f.dueC) - cc : (has(f.remC) ? num(f.remC) : null)) : null;
       const loc = (rem != null && rem <= 0) || (days != null && days < 0) || (remC != null && remC <= 0) ? 'over' : (rem != null && rem <= 10) || (days != null && days <= 14) ? 'warn' : 'ok';
+      if (f.pilot) { const pl = (rem != null && rem < 0) || (days != null && days < 0) || (remC != null && remC < 0) ? 'over' : (rem != null && rem <= 10) || (days != null && days <= 0) || (remC != null && remC <= 10) ? 'warn' : 'green'; return { ...f, rem, days, remC, st: pl }; }
       return { ...f, rem, days, remC, st: W[loc] >= W[f.st || 'ok'] ? loc : f.st }; })
     .sort((a, b) => (!!b.pilot - !!a.pilot) || ((a.rem ?? 1e9) - (b.rem ?? 1e9)) || ((a.days ?? 1e9) - (b.days ?? 1e9)));
   const note = S.fcNote && S.fcNote.acId === ac.id && Date.now() - S.fcNote.at < 10 * 60000 ? S.fcNote : null; S.fcNote = null;
@@ -722,6 +822,7 @@ function renderForecast() {
   $('#fcPrint').onclick = () => { document.body.classList.add('pfc'); const t = document.title; document.title = `${ac.reg} forecast ${today()}`; setTimeout(() => { window.print(); document.title = t; document.body.classList.remove('pfc'); }, 50); };
   $('#fcLine') && ($('#fcLine').onclick = () => { S.tab = 'log'; render(); lineForm(ac, pg); });
   $$('[data-tdo]').forEach(b => b.onclick = () => { const f = rows.find(x => String(x.id || x.name) === b.dataset.tdo); if (/power\s*check/i.test(f.name)) return powerForm(ac, pg); if (/bleed\s*valve/i.test(f.name) && ac.bvOn) return bvForm(ac, pg); defectForm(ac, pg, null, { type: 'awc', itemId: f.id || '', desc: f.name, action: f.accomp || 'Completed — aircraft serviceable' }); });
+  $$('[data-wt]').forEach(r => r.onclick = () => { for (const p of Object.values(S.pages).filter(p => p.acId === ac.id)) { const w = (p.power || []).find(x => x.id === r.dataset.wt); if (w) return powerForm(ac, p, w); const v = (p.bvc || []).find(x => x.id === r.dataset.wt); if (v) return bvForm(ac, p, v); } });
   $$('[data-dk]').forEach(r => r.onclick = () => { const p = Object.values(S.pages).find(p => p.acId === ac.id && (p.defects || []).some(x => x.id === r.dataset.dk)); if (p) defectForm(ac, p, p.defects.find(x => x.id === r.dataset.dk)); else { const x = tasksOf(ac).find(y => y.t.id === r.dataset.dk); if (x) taskForm(ac, x.pg, null, x.t); } });
   $$('[data-tk]').forEach(r => r.onclick = () => { const x = tasksOf(ac).find(y => y.t.id === r.dataset.tk); if (x) taskForm(ac, x.pg, null, x.t); });
   $('#fcBack') && ($('#fcBack').onclick = () => { S.tab = 'log'; render(); });
@@ -829,7 +930,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v30';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v34';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
