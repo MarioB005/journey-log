@@ -362,10 +362,10 @@ function render() {
     ${views.length ? `<div class="seg">${views.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>` : ''}
     ${ac ? `<button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button>` : ''}
     <div class="seg"><button class="${S.tab === 'out' ? 'on' : ''}" data-t="out">📤 Send${unsent ? ` <span class="n">${unsent}</span>` : ''}</button></div>
-    ${ac ? `<span class="vr"></span><button class="btn pri" id="nl" ${full ? 'disabled' : ''}>＋ New line</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
-  if (ac) { $('#nl').onclick = () => { if (S.tab !== 'log') { S.tab = 'log'; render(); } lineForm(ac, curPage(ac)); };
+    ${ac ? `<span class="vr"></span><button class="btn pri" id="nl">＋ New line</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
+  if (ac) { $('#nl').onclick = () => { const q = roomFor(ac); if (!q) return; if (S.tab !== 'log') { S.tab = 'log'; render(); } lineForm(ac, q); };
     $('#ndf').onclick = () => defectForm(ac, curPage(ac), null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' });
-    $('#pdf').onclick = () => pagePdf(curPage(ac), ac).catch(e => toast('PDF: ' + e.message, true)); }
+    $('#pdf').onclick = () => pdfPick(ac); }
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
@@ -423,7 +423,7 @@ function renderAircraft() {
     <div class="ac-list">${list.map(ac => { const pg = Object.values(S.pages).find(p => p.acId === ac.id && !p.closed); const tt = pg ? runTotals(pg, ac).end.ttaf : ac.bf.ttaf;
       const over = (ac.forecast || []).filter(f => f.st === 'over').length;
       return `<button class="ac" data-ac="${ac.id}" ${ac.id === home ? 'style="border:2px solid var(--navy)"' : ''}><div class="reg">${esc(ac.reg)}${ac.id === home ? ' <span class="tag sent" style="vertical-align:middle">this iPad</span>' : ''}</div><div class="typ">${esc(ac.type)} · ${isTwin(ac) ? 'twin engine' : 'single engine'}</div>
-        <div class="tt">TTAF <b>${fH(tt)}</b> h${pg && pg.lines.length ? ` · page ${pg.no}: ${pg.lines.length} line(s)` : ''}</div>
+        <div class="tt">TTAF <b>${fH(tt)}</b> h</div>
         ${(ac.defects || []).length ? `<div class="alert">⚠ ${ac.defects.length} open defect(s)</div>` : ''}${over ? `<div class="alert">⛔ ${over} item(s) overdue — call maintenance</div>` : ''}</button>`; }).join('')}</div>
     <p class="small muted" style="margin-top:14px">Aircraft list and totals from Boreal MX · updated ${new Date(S.feed.at).toLocaleString()}${S.feed.demo ? ' (sample data)' : ''}</p>`;
   $$('[data-ac]').forEach(b => b.onclick = async () => { if (setup) { if (!await confirmBox(`Assign this iPad to <b>${esc(acOf(b.dataset.ac).reg)}</b>?`, 'Assign')) return; LS.set('home', b.dataset.ac); S.assign = false; } S.acId = b.dataset.ac; S.tab = 'log'; save(); render(); });
@@ -431,7 +431,8 @@ function renderAircraft() {
 }
 
 /* the page, laid out like the paper log; tap a line to open it */
-function pageTable(pg, ac) {
+function pageTable(pg, ac, list) {
+  const pgs = list || [pg]; if (list) pg = pgs[0];
   const { after } = runTotals(pg, ac), twin = isTwin(ac), P = engPositions(ac), sum = pageSum(pg, ac), E = ac.engines;
   const nm = (p, k) => { const e = E.find(x => x.pos === p) || E[0]; return k === 'ng' ? e.ngName : e.npName; };
   const ngH = (E[0] || {}).ngName || 'NG', npH = (E[0] || {}).npName || 'NP';
@@ -441,24 +442,42 @@ function pageTable(pg, ac) {
   const bf = liveBf(pg, ac) || pg.bf;
   const bfRows = P.map((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {};
     return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="7"${rowspan} style="text-align:right">TOTAL BROUGHT FORWARD →</td><td${rowspan}>${fH(bf.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td></td><td>${fC(e.ng)}</td><td></td><td>${fC(e.np)}</td>${i ? '' : `<td${rowspan}></td><td${rowspan}>${fC(bf.land)}</td><td${rowspan}></td><td${rowspan}>${fC(bf.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
-  const lines = pg.lines.map((L, n) => { const a = after[n], st = lineStatus(L);
+  const lines = pgs.map(q => { const aq = runTotals(q, ac).after; return q.lines.map((L, n) => { const a = aq[n], st = lineStatus(L);
     return P.map((p, i) => { const k = p || 1, d = L.e[k] || {};
-      return `<tr class="pick ${i ? 'sub' : ''}" data-line="${L.id}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(L.date))}</td><td class="l"${rowspan}>${esc(L.from)}${L.to ? ' – ' + esc(L.to) : ''}${L.note ? `<div class="small" style="font-style:italic;color:#5b6573;white-space:normal">Note: ${esc(L.note)}</div>` : ''}</td><td class="l"${rowspan}>${esc(L.crew)}</td><td${rowspan}>${esc(L.up)}</td><td${rowspan}>${esc(L.down)}</td><td${rowspan}>${has(L.flight) ? fH2(L.flight) : ''}</td><td${rowspan}>${has(L.air) ? fH(L.air) : ''}</td><td${rowspan}><b>${fH(a.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${has(d.ng) ? fC(d.ng) : ''}</td><td>${fC(a.e[k].ng)}</td><td>${has(d.np) ? fC(d.np) : ''}</td><td>${fC(a.e[k].np)}</td>${i ? '' : `<td${rowspan}>${has(L.land) ? fC(L.land) : ''}</td><td${rowspan}>${fC(a.land)}</td><td${rowspan}>${has(L.sling) ? fC(L.sling) : ''}</td><td${rowspan}>${fC(a.sling)}</td><td${rowspan}>${esc(L.wb)}</td>${ac.crd ? `<td${rowspan}>${esc(L.crd)}</td>` : ''}<td${rowspan}>${L.sig ? `<span class="small">${sigTxt(L.sig)}<br>${sigWhen(L.sig)}</span>` : ''}</td><td class="stc"${rowspan}><span class="tag ${st}">${ST_TXT[st].split(' —')[0]}</span></td>`}</tr>`; }).join(''); }).join('');
+      return `<tr class="pick ${i ? 'sub' : ''}" data-line="${L.id}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(L.date))}</td><td class="l"${rowspan}>${esc(L.from)}${L.to ? ' – ' + esc(L.to) : ''}${L.note ? `<div class="small" style="font-style:italic;color:#5b6573;white-space:normal">Note: ${esc(L.note)}</div>` : ''}</td><td class="l"${rowspan}>${esc(L.crew)}</td><td${rowspan}>${esc(L.up)}</td><td${rowspan}>${esc(L.down)}</td><td${rowspan}>${has(L.flight) ? fH2(L.flight) : ''}</td><td${rowspan}>${has(L.air) ? fH(L.air) : ''}</td><td${rowspan}><b>${fH(a.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${has(d.ng) ? fC(d.ng) : ''}</td><td>${fC(a.e[k].ng)}</td><td>${has(d.np) ? fC(d.np) : ''}</td><td>${fC(a.e[k].np)}</td>${i ? '' : `<td${rowspan}>${has(L.land) ? fC(L.land) : ''}</td><td${rowspan}>${fC(a.land)}</td><td${rowspan}>${has(L.sling) ? fC(L.sling) : ''}</td><td${rowspan}>${fC(a.sling)}</td><td${rowspan}>${esc(L.wb)}</td>${ac.crd ? `<td${rowspan}>${esc(L.crd)}</td>` : ''}<td${rowspan}>${L.sig ? `<span class="small">${sigTxt(L.sig)}<br>${sigWhen(L.sig)}</span>` : ''}</td><td class="stc"${rowspan}><span class="tag ${st}">${ST_TXT[st].split(' —')[0]}</span></td>`}</tr>`; }).join(''); }).join(''); }).join('');
   const end = after.length ? after[after.length - 1] : (liveBf(pg, ac) || pg.bf);
+  if (list) { const last = pgs[pgs.length - 1], la = runTotals(last, ac), E2 = la.after.length ? la.end : (liveBf(last, ac) || last.bf), nL = pgs.reduce((x, q) => x + q.lines.length, 0);
+    const tt = P.map((p, i) => { const k = p || 1;
+      return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="7"${rowspan} style="text-align:right">TOTAL TO DATE →</td><td${rowspan}>${fH(E2.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td></td><td>${fC(((E2.e || {})[k] || {}).ng)}</td><td></td><td>${fC(((E2.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}></td><td${rowspan}>${fC(E2.land)}</td><td${rowspan}></td><td${rowspan}>${fC(E2.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
+    return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${prevFlightRows(ac, twin, P, E, pg)}${lines}${nL ? tt : ''}</tbody></table></div>`; }
   const tf = P.map((p, i) => { const k = p || 1;
     return `<tr class="bf ${i ? 'sub' : ''}">${i ? '' : `<td colspan="5"${rowspan} style="text-align:right">PAGE TOTAL / TRANSFER TO THE FOLLOWING PAGE →</td><td${rowspan}>${fH2(sum.flight)}</td><td${rowspan}>${fH(sum.air)}</td><td${rowspan}>${fH(end.ttaf)}</td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${fC((sum.e[k] || {}).ng)}</td><td>${fC(((end.e || {})[k] || {}).ng)}</td><td>${fC((sum.e[k] || {}).np)}</td><td>${fC(((end.e || {})[k] || {}).np)}</td>${i ? '' : `<td${rowspan}>${fC(sum.land)}</td><td${rowspan}>${fC(end.land)}</td><td${rowspan}>${fC(sum.sling)}</td><td${rowspan}>${fC(end.sling)}</td><td colspan="${ac.crd ? 4 : 3}"${rowspan}></td>`}</tr>`; }).join('');
-  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${pg.closed ? '' : prevFlightRows(ac, twin, P, E)}${bfRows}${lines}${tf}</tbody></table></div>`;
+  return `<div class="paper"><table class="log"><thead>${head}</thead><tbody>${prevFlightRows(ac, twin, P, E, pg)}${lines}${pg.lines.length ? tf : ''}</tbody></table></div>`;
 }
 
-// the last two flights in Boreal MX's flight log, greyed, above the brought-forward line — for the pilot's reference
-function prevFlightRows(ac, twin, P, E) {
-  const F = ac.prevFlights || []; if (!F.length) return '';
+// reference for the pilot: the last two flights in Boreal MX's flight log that are NOT on this page, and the entries made on those days (not this page's own)
+const pageIds = pg => new Set(Object.values(S.pages).filter(p => p.acId === pg.acId && num(p.no) >= num(pg.no)).flatMap(p => [...p.lines, ...p.defects, ...(p.tasks || [])].map(x => x.id)));
+function refFlights(ac, pg) { const ids = pageIds(pg), d0 = (pg.lines[0] || {}).date || '9999';
+  return (ac.prevFlights || []).filter(f => !(f.entryId && ids.has(f.entryId)) && !(String(f.page) !== '' && !isNaN(+f.page) && +f.page >= num(pg.no)) && String(f.date) <= d0).slice(-2); }
+function refEntries(ac, pg) { const F = refFlights(ac, pg); if (!F.length) return []; const ids = pageIds(pg), days = new Set(F.map(f => f.date)), from = F[0].date;
+  return (ac.prevEntries || []).filter(x => !(x.entryId && ids.has(x.entryId)) && (x.type === 'insp' ? x.date >= from : days.has(x.date)) && !(String(x.ref || '').includes('-') && num(String(x.ref).split('-')[0]) >= num(pg.no) && /^\d+-\d+$/.test(x.ref))); }
+// the continuous journey log: the pages shown on the iPad (last 14 days, or all with “Show older”) — the pilot doesn't see page numbers
+const JL_DAYS = 14;
+function shownPages(ac) { const from = new Date(Date.now() - JL_DAYS * 864e5).toISOString().slice(0, 10), cur = curPage(ac);
+  return Object.values(S.pages).filter(p => p.acId === ac.id && (p.id === cur.id || S.showOld || [...p.lines, ...p.defects, ...(p.tasks || []), ...(p.power || []), ...(p.bvc || [])].some(x => String(x.date || '') >= from))).sort((x, y) => num(x.no) - num(y.no)); }
+const pageOfItem = (ac, key, id) => Object.values(S.pages).find(p => p.acId === ac.id && (p[key] || []).some(x => x.id === id));
+// a full page closes by itself when the pilot adds the next line (totals carried), as long as its lines are signed
+function roomFor(ac) { const pg = curPage(ac); if (pg.lines.length < LINES_PER_PAGE) return pg;
+  if (pg.lines.some(L => !L.sig)) { toast('Sign the last lines first, then add the next one', true); return null; }
+  pg.bf = liveBf(pg, ac) || pg.bf; pg.closed = nowIso(); save(); return curPage(ac); }
+function prevFlightRows(ac, twin, P, E, pg) {
+  const F = refFlights(ac, pg); if (!F.length) return '';
   const rowspan = twin ? ` rowspan="${P.length}"` : '', cols = (twin ? 21 : 20) - (ac.crd ? 0 : 1);
-  return `<tr class="ref-h"><td colspan="${cols}">PREVIOUS TWO FLIGHT ENTRIES</td></tr>` + F.map(f => P.map((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, ft = String(f.remark || '').split(',')[0];
-    return `<tr class="ref ${i ? 'sub' : ''}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(f.date))}${f.page ? `<div class="small">p. ${esc(f.page)}</div>` : ''}</td><td class="l"${rowspan}>${esc(ft)}</td><td class="l"${rowspan}>${esc(f.by || '')}</td><td${rowspan}>${esc(f.up || '')}</td><td${rowspan}>${esc(f.down || '')}</td><td${rowspan}>${has(f.flight) ? fH2(f.flight) : ''}</td><td${rowspan}>${fH(f.air)}</td><td${rowspan}><b>${fH(f.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${num(d.ng) ? fC(d.ng) : ''}</td><td></td><td>${num(d.np) ? fC(d.np) : ''}</td><td></td>${i ? '' : `<td${rowspan}>${num(f.land) ? fC(f.land) : ''}</td><td${rowspan}></td><td${rowspan}>${num(f.sling) ? fC(f.sling) : ''}</td><td${rowspan}></td><td${rowspan}>${esc(f.wb || '')}</td>${ac.crd ? `<td${rowspan}>${esc(f.crd || '')}</td>` : ''}<td${rowspan} class="small">${esc(f.by || '')}${f.licence ? ' · ' + esc(f.licence) : ''}</td><td class="stc"${rowspan}></td>`}</tr>`; }).join('')).join('');
+  return `<tr class="ref-h"><td colspan="${cols}">PREVIOUS TWO FLIGHT ENTRIES</td></tr>` + F.map(f => P.map((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, ft = f.route ?? String(f.remark || '').split(',')[0], tv = v => v === '' || v == null ? '' : fC(v);
+    return `<tr class="ref ${i ? 'sub' : ''}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(f.date))}</td><td class="l"${rowspan}>${esc(ft)}</td><td class="l"${rowspan}>${esc(f.crew ?? f.by ?? '')}</td><td${rowspan}>${esc(f.up || '')}</td><td${rowspan}>${esc(f.down || '')}</td><td${rowspan}>${has(f.flight) ? fH2(f.flight) : ''}</td><td${rowspan}>${fH(f.air)}</td><td${rowspan}><b>${fH(f.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}<td>${num(d.ng) ? fC(d.ng) : ''}</td><td>${tv(d.ngT)}</td><td>${num(d.np) ? fC(d.np) : ''}</td><td>${tv(d.npT)}</td>${i ? '' : `<td${rowspan}>${num(f.land) ? fC(f.land) : ''}</td><td${rowspan}>${tv(f.landT)}</td><td${rowspan}>${num(f.sling) ? fC(f.sling) : ''}</td><td${rowspan}>${tv(f.slingT)}</td><td${rowspan}>${esc(f.wb || '')}</td>${ac.crd ? `<td${rowspan}>${esc(f.crd || '')}</td>` : ''}<td${rowspan} class="small">${esc(f.by || '')}${f.licence ? ' · ' + esc(f.licence) : ''}</td><td class="stc"${rowspan}></td>`}</tr>`; }).join('')).join('');
 }
 // the last two pilot entries + inspections done by maintenance since those flights (from Boreal MX), greyed, at the top of the entries
-const prevEntryRows = ac => (ac.prevEntries || []).map(x => `<tr class="ref"><td>${esc(fD(x.date))}</td><td>${esc(x.ref)}</td><td>${x.type !== 'defect' ? `<span class="why">${esc(PREV_T[x.type] || 'Entry')}</span><br>` : ''}${esc(x.desc)}${x.wb ? `<div class="small muted">W&amp;B Ref. # ${esc(x.wb)}</div>` : ''}</td><td>${esc(x.action || (x.type === 'defect' ? '(' + (x.status || 'Open') + ')' : ''))}</td><td><b>${esc(x.cert || '')}</b></td><td class="small">${esc(x.by)}</td></tr>`).join('');
+const prevEntryRows = (ac, pg) => refEntries(ac, pg).map(x => `<tr class="ref"><td>${esc(fD(x.date))}</td><td>${esc(x.ref)}</td><td>${x.type !== 'defect' ? `<span class="why">${esc(PREV_T[x.type] || 'Entry')}</span><br>` : ''}${esc(x.desc)}${x.wb ? `<div class="small muted">W&amp;B Ref. # ${esc(x.wb)}</div>` : ''}</td><td>${esc(x.action || (x.type === 'defect' ? '(' + (x.status || 'Open') + ')' : ''))}</td><td><b>${esc(x.cert || '')}</b></td><td class="small">${esc(x.by)}</td></tr>`).join('');
 // last power check and bleed valve check: the one on this page if signed, else the last one recorded in Boreal MX
 function lastChecks(pg, ac) {
   const L = ac.lastChecks || {}, out = [];
@@ -472,26 +491,31 @@ function lastChecks(pg, ac) {
 }
 const lastChecksCard = (pg, ac) => { const C = lastChecks(pg, ac); return C.length ? `<div class="card ref-card"><h2>⚙ Last power check &amp; bleed valve check</h2><table class="fc"><thead><tr><th>Check</th><th>Date</th><th>TTAF</th><th>Engine</th><th>Readings</th><th>Result / signed</th></tr></thead><tbody>${C.map(c => (c.rows.length ? c.rows : [{ eng: '', desc: c.date ? '' : 'Not recorded yet', res: '' }]).map((r, i) => `<tr>${i ? '' : `<td rowspan="${c.rows.length || 1}"><b>${esc(c.what)}</b>${c.page ? `<div class="small muted">page ${esc(c.page)}</div>` : ''}</td><td rowspan="${c.rows.length || 1}">${esc(fD(c.date))}</td><td rowspan="${c.rows.length || 1}">${esc(c.ttaf ?? '')}</td>`}<td class="small">${esc(r.eng)}</td><td class="small">${esc(r.desc)}</td><td class="small">${esc([r.res, i ? '' : c.by].filter(Boolean).join(' — '))}</td></tr>`).join('')).join('')}</tbody></table></div>` : ''; };
 function renderLog() {
-  const ac = acOf(S.acId), pg = curPage(ac), twin = isTwin(ac);
-  const full = pg.lines.length >= LINES_PER_PAGE;
-  const pwDue0 = ac.lastPower ? `Last power check ${fD(ac.lastPower.date)} at ${fH(ac.lastPower.hrs)} h${ac.lastPower.dueHrs ? ` · next due by <b>${fH(ac.lastPower.dueHrs)}</b> h` : ''}` : 'No power check on record';
+  const ac = acOf(S.acId), pg = curPage(ac), pgs = shownPages(ac), first = pgs[0] || pg;
+  const all = { power: pgs.flatMap(q => q.power || []), bvc: pgs.flatMap(q => q.bvc || []), no: pg.no };
+  const defs = pgs.flatMap(q => q.defects), ref = refEntries(ac, first), older = Object.values(S.pages).some(p => p.acId === ac.id && !pgs.includes(p));
   const home = LS.get('home', null);
   $('#main').innerHTML = `${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
-    <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">${esc(ac.reg)} <span class="muted" style="font-weight:500;font-size:16px">${esc(ac.type)} · ${esc(ac.book)} · log book # ${esc(ac.logBook)} · page Nº <b>${pg.no}</b></span></h1></div>
+    <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">${esc(ac.reg)} <span class="muted" style="font-weight:500;font-size:16px">${esc(ac.type)} · Journey Log</span></h1><div class="sp"></div>${older || S.showOld ? `<button class="btn sm" id="old">${S.showOld ? `Show the last ${JL_DAYS} days only` : 'Show older'}</button>` : `<span class="small muted">Last ${JL_DAYS} days</span>`}</div>
     ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
-    <div class="bar" style="margin-bottom:10px"><div class="sp"></div>${full ? '<button class="btn navy" id="np">Start next page →</button>' : `<span class="small muted">${pg.lines.length} / ${LINES_PER_PAGE} lines</span>`}</div>
-    <div class="card" style="padding:8px">${pageTable(pg, ac)}</div>
-    <div class="card"><h2>⚠ AWC / Inspections / Configuration Change / Defects — page ${pg.no}</h2>${pg.defects.length || (!pg.closed && (ac.prevEntries || []).length) ? `<table class="fc ents"><colgroup><col style="width:92px"><col style="width:82px"><col style="width:28%"><col><col style="width:64px"><col style="width:150px"></colgroup><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th title="Certification code — Block 42">Cert. code</th><th></th></tr></thead><tbody>${!pg.closed && (ac.prevEntries || []).length ? `<tr class="ref-h"><td colspan="6">PREVIOUS ENTRIES</td></tr>${prevEntryRows(ac)}${pg.defects.length ? `<tr class="ref-h"><td colspan="6">THIS PAGE</td></tr>` : ''}` : ''}${pg.defects.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td><b>${esc(d.cert || '')}</b></td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered on this page.</div>'}
-        <div class="small muted" style="margin-top:8px">Defects are numbered with the page number followed by “-” and 1, 2, 3…</div></div>
-    ${lastChecksCard(pg, ac)}
-    ${(() => { const old = Object.values(S.pages).filter(p => p.acId === ac.id && p.closed).sort((a, b) => b.no - a.no); return old.length ? `<div class="card"><h2>📁 Past pages saved on this iPad</h2><div class="bar">${old.map(p => `<button class="btn sm" data-old="${p.id}">🖨 Page ${p.no} · ${esc(fD((p.lines[0] || {}).date))}${p.lines.length > 1 ? ' – ' + esc(fD(p.lines[p.lines.length - 1].date)) : ''}</button>`).join('')}</div></div>` : ''; })()}`;
+    <div class="card" style="padding:8px">${pageTable(pg, ac, pgs)}</div>
+    <div class="card"><h2>⚠ AWC / Inspections / Configuration Change / Defects</h2>${defs.length || ref.length ? `<table class="fc ents"><colgroup><col style="width:92px"><col style="width:82px"><col style="width:28%"><col><col style="width:64px"><col style="width:150px"></colgroup><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th title="Certification code — Block 42">Cert. code</th><th></th></tr></thead><tbody>${ref.length ? `<tr class="ref-h"><td colspan="6">PREVIOUS ENTRIES</td></tr>${prevEntryRows(ac, first)}${defs.length ? `<tr class="ref-h"><td colspan="6">THIS LOG</td></tr>` : ''}` : ''}${defs.map(d => `<tr class="pick" data-def="${d.id}" style="cursor:pointer"><td>${esc(fD(d.date))}</td><td>${esc(d.ref)}</td><td>${entType(d) !== 'defect' ? `<span class="why">${esc(ENT_T[entType(d)].split(' ')[0])}</span><br>` : ''}${esc(d.desc)}${d.wb && entType(d) !== 'defect' ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(d.action || '')}</td><td><b>${esc(d.cert || '')}</b></td><td>${d.sig ? `<span class="small">${sigTxt(d.sig)}</span>` : ''} <span class="tag ${lineStatus(d)}">${ST_TXT[lineStatus(d)].split(' —')[0]}</span></td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None entered yet.</div>'}
+        <div class="small muted" style="margin-top:8px">Entries are numbered automatically (page number, “-”, then 1, 2, 3…) as in the paper journey log.</div></div>
+    ${lastChecksCard(all, ac)}`;
   $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
-  $$('[data-old]').forEach(b => b.onclick = () => pagePdf(S.pages[b.dataset.old], ac).catch(e => toast('PDF: ' + e.message, true)));
-  $('#np') && ($('#np').onclick = async () => { if (pg.lines.some(L => !L.sig)) return toast('Sign every line before starting the next page', true); if (await confirmBox(`Close page ${pg.no} and carry the totals to page ${pg.no + 1}?`, 'Next page')) { snap(`Close page ${pg.no}`); pg.bf = liveBf(pg, ac) || pg.bf; pg.closed = nowIso(); save(); render(); } });
-  $$('[data-line]').forEach(r => r.onclick = () => lineForm(ac, pg, pg.lines.find(L => L.id === r.dataset.line)));
-  $$('[data-def]').forEach(r => r.onclick = () => defectForm(ac, pg, pg.defects.find(d => d.id === r.dataset.def)));
-  $$('[data-pw]').forEach(r => r.onclick = () => powerForm(ac, pg, pg.power.find(d => d.id === r.dataset.pw)));
-  $$('[data-bv]').forEach(r => r.onclick = () => bvForm(ac, pg, pg.bvc.find(d => d.id === r.dataset.bv)));
+  $('#old') && ($('#old').onclick = () => { S.showOld = !S.showOld; render(); });
+  $$('[data-line]').forEach(r => r.onclick = () => { const q = pageOfItem(ac, 'lines', r.dataset.line); q && lineForm(ac, q, q.lines.find(L => L.id === r.dataset.line)); });
+  $$('[data-def]').forEach(r => r.onclick = () => { const q = pageOfItem(ac, 'defects', r.dataset.def); q && defectForm(ac, q, q.defects.find(d => d.id === r.dataset.def)); });
+}
+// 🖨 PDF: the PDF keeps the logbook pages — pick which one
+function pdfPick(ac) {
+  const pgs = Object.values(S.pages).filter(p => p.acId === ac.id && (p.lines.length || p.defects.length || (p.tasks || []).length || !p.closed)).sort((x, y) => num(y.no) - num(x.no));
+  const go = q => pagePdf(q, ac).catch(e => toast('PDF: ' + e.message, true));
+  if (pgs.length <= 1) return go(pgs[0] || curPage(ac));
+  const span = q => { const d = [...q.lines, ...q.defects].map(x => x.date).filter(Boolean).sort(); return d.length ? fD(d[0]) + (d[d.length - 1] !== d[0] ? ' – ' + fD(d[d.length - 1]) : '') : 'no entry yet'; };
+  modal(`<h2>🖨 PDF — which journey-log page?</h2><div class="small muted" style="margin-bottom:10px">The PDF is laid out like the paper journey log, one page at a time.</div>
+    <div style="display:grid;gap:8px">${pgs.map(q => `<button class="btn" data-pp="${q.id}" style="justify-content:space-between;display:flex"><span><b>Page ${esc(q.no)}</b>${q.closed ? '' : ' · current'}</span><span class="muted">${esc(span(q))} · ${q.lines.length} line${q.lines.length === 1 ? '' : 's'}</span></button>`).join('')}</div>
+    <div class="bar" style="margin-top:14px"><div class="sp"></div><button class="btn" data-x>Close</button></div>`, (b, close) => { $('[data-x]', b).onclick = close; $$('[data-pp]', b).forEach(x => x.onclick = () => { close(); go(S.pages[x.dataset.pp]); }); });
 }
 
 /* ---------- locations: Operations' list from Boreal MX + the ones typed on this iPad ---------- */
@@ -516,7 +540,7 @@ function lineForm(ac, pg, L0) {
     return `<div class="eng"><div class="h">${twin ? `Engine #${k} — ${esc(e.label)}` : 'Engine'} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(e.sn)}</span></div>
       <div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked })}${nfld(`${esc(e.npName)} for the day`, `np${k}`, d.np, { ro: locked })}</div>
       <div class="grid g2"><div class="tot" data-tot="ng${k}"></div><div class="tot" data-tot="np${k}"></div></div></div>`; };
-  modal(`<div class="bar"><h2 style="margin:0">${L0 ? 'Log line' : 'New log line'} — ${esc(ac.reg)} · page ${pg.no}</h2><div class="sp"></div>${L0 ? `<span class="tag ${lineStatus(L0)}">${ST_TXT[lineStatus(L0)]}</span>` : ''}</div>
+  modal(`<div class="bar"><h2 style="margin:0">${L0 ? 'Log line' : 'New log line'} — ${esc(ac.reg)}</h2><div class="sp"></div>${L0 ? `<span class="tag ${lineStatus(L0)}">${ST_TXT[lineStatus(L0)]}</span>` : ''}</div>
     ${L0 && L0.returned ? `<div class="warnbox" style="margin-top:8px"><b>Returned by the office:</b> ${esc(L0.returned.reason)}</div>` : ''}
     ${locked ? '<div class="okbox" style="margin-top:8px">Sent to the office — it can no longer be changed here. Ask maintenance if a correction is needed.</div>' : ''}
     <h3 style="margin-top:14px">Flight</h3>
@@ -721,12 +745,12 @@ async function pagePdf(pg, ac) {
     ...(twin ? [{ content: 'ENG', rowSpan: 2 }] : []), { content: ngH, colSpan: 2 }, { content: npH, colSpan: 2 }, { content: 'LANDINGS', colSpan: 2 }, { content: 'SLINGS', colSpan: 2 }, { content: 'W&B\nREF. #', rowSpan: 2 }, ...(ac.crd ? [{ content: 'CRD', rowSpan: 2 }] : []), { content: 'SIGNATURE / LICENCE', rowSpan: 2 }];
   const H2 = ['DAY', 'TOTAL', 'DAY', 'TOTAL', 'DAY', 'TOTAL', 'DAY', 'TOTAL'];
   const body = [], grey = { fillColor: [244, 245, 247], textColor: [100, 108, 118], fontStyle: 'italic' }, bold = { fontStyle: 'bold', fillColor: [246, 247, 249] };
-  if (!pg.closed && (ac.prevFlights || []).length) { body.push([{ content: 'PREVIOUS TWO FLIGHT ENTRIES', colSpan: cols, styles: { halign: 'left', fontStyle: 'bold', fontSize: 6.3, fillColor: [233, 236, 241], textColor: [75, 85, 99] } }]);
-    for (const f of ac.prevFlights) P.forEach((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, c = x => ({ content: x, styles: grey });
-      body.push([...(i ? [] : [c(fD(f.date) + (f.page ? '\np. ' + f.page : '')), { content: String(f.remark || '').split(',')[0], styles: Object.assign({ halign: 'left' }, grey) }, c(f.by || ''), c(f.up || ''), c(f.down || ''), c(has(f.flight) ? fH2(f.flight) : ''), c(fH(f.air)), c(fH(f.ttaf))].map(x => Object.assign(x, { rowSpan: rs }))),
-        ...(twin ? [c(eL(p))] : []), c(num(d.ng) ? fC(d.ng) : ''), c(''), c(num(d.np) ? fC(d.np) : ''), c(''),
-        ...(i ? [] : [c(num(f.land) ? fC(f.land) : ''), c(''), c(num(f.sling) ? fC(f.sling) : ''), c(''), c(f.wb || ''), ...(ac.crd ? [c(f.crd || '')] : []), c((f.by || '') + (f.licence ? '\n' + f.licence : ''))].map(x => Object.assign(x, { rowSpan: rs })))]); }); }
-  P.forEach((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {}, b = x => ({ content: x, styles: bold });
+  const RF = refFlights(ac, pg); if (RF.length) { body.push([{ content: 'PREVIOUS TWO FLIGHT ENTRIES', colSpan: cols, styles: { halign: 'left', fontStyle: 'bold', fontSize: 6.3, fillColor: [233, 236, 241], textColor: [75, 85, 99] } }]);
+    for (const f of RF) P.forEach((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, c = x => ({ content: x, styles: grey }), tv = v => v === '' || v == null ? '' : fC(v);
+      body.push([...(i ? [] : [c(fD(f.date) + (f.page ? '\np. ' + f.page : '')), { content: f.route ?? String(f.remark || '').split(',')[0], styles: Object.assign({ halign: 'left' }, grey) }, c(f.crew ?? f.by ?? ''), c(f.up || ''), c(f.down || ''), c(has(f.flight) ? fH2(f.flight) : ''), c(fH(f.air)), c(fH(f.ttaf))].map(x => Object.assign(x, { rowSpan: rs }))),
+        ...(twin ? [c(eL(p))] : []), c(num(d.ng) ? fC(d.ng) : ''), c(tv(d.ngT)), c(num(d.np) ? fC(d.np) : ''), c(tv(d.npT)),
+        ...(i ? [] : [c(num(f.land) ? fC(f.land) : ''), c(tv(f.landT)), c(num(f.sling) ? fC(f.sling) : ''), c(tv(f.slingT)), c(f.wb || ''), ...(ac.crd ? [c(f.crd || '')] : []), c((f.by || '') + (f.licence ? '\n' + f.licence : ''))].map(x => Object.assign(x, { rowSpan: rs })))]); }); }
+  if (false) P.forEach((p, i) => { const k = p || 1, e = (bf.e || {})[k] || {}, b = x => ({ content: x, styles: bold });
     body.push([...(i ? [] : [{ content: 'TOTAL BROUGHT FORWARD', colSpan: 7, rowSpan: rs, styles: Object.assign({ halign: 'right' }, bold) }, Object.assign(b(fH(bf.ttaf)), { rowSpan: rs })]), ...(twin ? [b(eL(p))] : []), b(''), b(fC(e.ng)), b(''), b(fC(e.np)),
       ...(i ? [] : [b(''), b(fC(bf.land)), b(''), b(fC(bf.sling)), { content: '', colSpan: 2 + (ac.crd ? 1 : 0), rowSpan: rs, styles: bold }].map(x => (x.rowSpan = rs, x)))]); });
   pg.lines.forEach((L, n) => { const a = after[n], ret = L.returned && !L.posted;
@@ -734,17 +758,17 @@ async function pagePdf(pg, ac) {
       body.push([...(i ? [] : [c(fD(L.date)), Object.assign(c(`${L.from || ''}${L.to ? ' – ' + L.to : ''}${L.note ? '\nNote: ' + L.note : ''}${ret ? '\n(returned by the office — not counted)' : ''}`), { styles: { halign: 'left', textColor: ret ? [180, 83, 9] : 20 } }), c(L.crew || ''), c(L.up || ''), c(L.down || ''), c(has(L.flight) ? fH2(L.flight) : ''), c(has(L.air) ? fH(L.air) : ''), { content: fH(a.ttaf), styles: { fontStyle: 'bold' } }].map(x => (x.rowSpan = rs, x))),
         ...(twin ? [c(eL(p))] : []), c(has(d.ng) ? fC(d.ng) : ''), c(fC(a.e[k].ng)), c(has(d.np) ? fC(d.np) : ''), c(fC(a.e[k].np)),
         ...(i ? [] : [c(has(L.land) ? fC(L.land) : ''), c(fC(a.land)), c(has(L.sling) ? fC(L.sling) : ''), c(fC(a.sling)), c(L.wb || ''), ...(ac.crd ? [c(L.crd || '')] : []), sc(sigT(L), L.sig)].map(x => (x.rowSpan = rs, x)))]); }); });
-  P.forEach((p, i) => { const k = p || 1, b = x => ({ content: x, styles: bold });
+  if (pg.lines.length) P.forEach((p, i) => { const k = p || 1, b = x => ({ content: x, styles: bold });
     body.push([...(i ? [] : [{ content: 'PAGE TOTAL / TRANSFER\nTO THE FOLLOWING PAGE', colSpan: 5, rowSpan: rs, styles: Object.assign({ halign: 'right' }, bold, { fontSize: 6.2 }) }, b(fH2(sum.flight)), b(fH(sum.air)), b(fH(end.ttaf))].map(x => (x.rowSpan = rs, x))), ...(twin ? [b(eL(p))] : []), b(fC((sum.e[k] || {}).ng)), b(fC(((end.e || {})[k] || {}).ng)), b(fC((sum.e[k] || {}).np)), b(fC(((end.e || {})[k] || {}).np)),
       ...(i ? [] : [b(fC(sum.land)), b(fC(end.land)), b(fC(sum.sling)), b(fC(end.sling)), { content: '', colSpan: 2 + (ac.crd ? 1 : 0), styles: bold }].map(x => (x.rowSpan = rs, x)))]); });
-  if (!pg.lines.length) body.splice(body.length - P.length, 0, [{ content: 'No line on this page yet.', colSpan: cols, styles: { textColor: 130, fontStyle: 'italic' } }]);
+  if (!pg.lines.length) body.push([{ content: 'No line on this page yet.', colSpan: cols, styles: { textColor: 130, fontStyle: 'italic' } }]);
   const cw = { 0: { cellWidth: 40 }, 1: { cellWidth: 74 }, 2: { cellWidth: 50 } }; cw[cols - 1] = { cellWidth: 112, halign: 'left' };
   doc.autoTable(Object.assign({}, base, { head: [H1, H2], body, startY: 44, columnStyles: cw, rowPageBreak: 'avoid' }));
   let y = doc.lastAutoTable.finalY + 16;
   // 2. AWC / inspections / configuration change / defects — previous entries (grey) then this page; long inspection entries run on to the next sheet
   title(`AWC / INSPECTIONS / CONFIGURATION CHANGE / DEFECTS — numbered ${pg.no}-1, ${pg.no}-2 …`, y);
   const sub = t => [{ content: t, colSpan: 6, styles: { halign: 'left', fontStyle: 'bold', fontSize: 6.3, fillColor: [233, 236, 241], textColor: [75, 85, 99] } }];
-  const prevE = !pg.closed ? (ac.prevEntries || []) : [], ents = [];
+  const prevE = refEntries(ac, pg), ents = [];
   if (prevE.length) { ents.push(sub('PREVIOUS ENTRIES')); prevE.forEach(x => ents.push([fD(x.date), x.ref, (x.type !== 'defect' ? (PREV_T[x.type] || 'Entry') + ': ' : '') + x.desc + (x.wb ? `\nW&B Ref. # ${x.wb}` : ''), x.action || (x.type === 'defect' ? '(' + (x.status || 'Open') + ')' : ''), x.cert || '', x.by].map(c => ({ content: c, styles: grey })))); if (pg.defects.length) ents.push(sub('THIS PAGE')); }
   pg.defects.forEach(d => ents.push([fD(d.date), d.ref, (entType(d) !== 'defect' ? ENT_T[entType(d)] + '\n' : '') + d.desc, (d.action || '') + (d.wb && entType(d) !== 'defect' ? `\nW&B Ref. # ${d.wb}` : ''), { content: d.cert || '', styles: { fontStyle: 'bold' } }, sc(sigT(d), d.sig)]));
   if (!pg.defects.length) ents.push([{ content: 'None entered on this page.', colSpan: 6, styles: { textColor: 130 } }]);
@@ -935,7 +959,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v36';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v39';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
