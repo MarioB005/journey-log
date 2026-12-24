@@ -1,5 +1,5 @@
 // Journey Log — keeps the app on the iPad so it opens with no connection
-const C = 'jl-v50';
+const C = 'jl-v51';
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'index.html', 'manifest.json', 'icon.png', 'pdf.js', 'help.html']))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {

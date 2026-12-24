@@ -126,7 +126,6 @@ table.fc td.r,table.fc th.r{text-align:right}
   <div class="brand">PHOENIX HELI-FLIGHT<small>Journey Log</small></div>
   <div class="sp"></div>
   <button class="pill hbtn" id="undo" title="Undo the last thing you did on this iPad" style="display:none">↶ Undo</button>
-  <button class="pill hbtn" id="recs" title="The aircraft's official records from the office (logbook entries, contractor labels…)" style="display:none">📚 Records</button>
   <a class="pill hbtn" id="help" href="help.html" title="Training videos and help" style="text-decoration:none">❓ Help</a>
   <button class="pill hbtn" id="rfr" title="Get the latest from Boreal MX, send what is waiting, and load a new version of the app">↻ Refresh</button>
   <span class="pill" id="net"><i></i><span>…</span></span>
@@ -377,8 +376,8 @@ function render() {
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
-  { const rb = $('#recs'); if (rb) { rb.style.display = acOf(S.acId) ? '' : 'none'; rb.classList.toggle('on', S.tab === 'rec'); rb.onclick = () => { S.tab = 'rec'; render(); }; } }
-  ({ ac: renderAircraft, log: renderLog, fc: renderForecast, out: renderOutbox, rec: renderRecords })[S.tab]();
+  if (S.tab === 'rec') S.tab = 'log';
+  ({ ac: renderAircraft, log: renderJournal, fc: renderForecast, out: renderOutbox })[S.tab]();
 }
 
 /* ---------- forgot password: a code by e-mail to the pilot, or a request to the office ---------- */
@@ -744,7 +743,7 @@ async function pageMx(pg, ac) {
 // how full the lower half of a page is: one row per pilot entry, one per maintenance item (+1 for its statement)
 const ENT_ROWS_PER_PAGE = 12;
 const entRows = (pg, ac) => pg.defects.length + pageMxSync(pg, ac, REC.acId === ac.id ? REC.data : null).reduce((n, e) => n + (e.items.length || 1) + 1, 0);
-function recQuiet(ac) { if (REC.acId === ac.id && REC.data) return; rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`).then(rows => { if (rows && rows[0]) REC = Object.assign(REC, { acId: ac.id, data: rows[0].data, at: rows[0].updated_at, err: '' }); }).catch(() => { }); }
+function recQuiet(ac) { if (REC.busy || REC.acId === ac.id && REC.data) return; rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`).then(rows => { if (rows && rows[0]) { REC = Object.assign(REC, { acId: ac.id, data: rows[0].data, at: rows[0].updated_at, err: '', t: Date.now() }); if (S.tab === 'log' && S.acId === ac.id && !document.querySelector('.modal')) render(); } }).catch(() => { }); }
 // one PDF with every journey-log page of the aircraft, oldest first, that opens on the last sheet (scroll up for the earlier pages)
 async function allPdf(ac) {
   const win = (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })();
@@ -916,8 +915,8 @@ async function loadRecords(ac, force) {
   if (REC.busy || (!force && REC.acId === ac.id && REC.data)) return; REC = Object.assign(REC, { acId: ac.id, busy: true, err: '' }); render();
   try { const rows = await rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`); const r = rows && rows[0];
     REC.data = r ? r.data : { jl: [], lb: [] }; REC.at = r ? r.updated_at : ''; if (!r) REC.err = 'No records published for this aircraft yet — ask maintenance to publish them from Boreal MX.'; }
-  catch (e) { REC.data = null; REC.err = /jl_records|PGRST205|404/i.test(e.message) ? 'The records are not set up on the server yet — ask maintenance.' : 'The records need a connection — ' + e.message; }
-  REC.busy = false; if (S.tab === 'rec') render();
+  catch (e) { if (!(REC.data && REC.acId === ac.id)) REC.data = null; REC.err = /jl_records|PGRST205|404/i.test(e.message) ? 'The records are not set up on the server yet — ask maintenance.' : 'The records need a connection — ' + e.message; }
+  REC.busy = false; REC.t = Date.now(); if (S.tab === 'log' && !document.querySelector('.modal')) render();
 }
 // journey-log records drawn like the logbook page: one block per page — the lines table, then the AWC / inspections / defects entries
 function recPages(ac, D, W) {
@@ -1018,16 +1017,33 @@ function recBook(ac, D, W, F) {
   }
   return { html: out, docs };
 }
+// 📒 Journey Log: the journey log from the office (same as Boreal MX) + what is on this iPad and not there yet. No connection → what is on this iPad.
+function jlMine(ac) { const have = new Set(((REC.acId === ac.id && REC.data && REC.data.jl) || []).map(r => r.id));
+  return outItems().filter(o => o.ac.id === ac.id && !o.x.posted && (o.x.returned || !have.has(o.x.id))).sort((a, b) => tMs(a.x.date, (a.x.sig || {}).at) - tMs(b.x.date, (b.x.sig || {}).at)); }
+function renderJournal() {
+  const ac = acOf(S.acId); if (!ac) { S.tab = 'ac'; return render(); }
+  const have = REC.acId === ac.id && REC.data && ((REC.data.jl || []).length || (REC.data.lb || []).length);
+  if (have) { if (!REC.busy && navigator.onLine && Date.now() - (REC.t || 0) > 3 * 60000) loadRecords(ac, true); return renderRecords(); }
+  if (!REC.busy && navigator.onLine && (REC.acId !== ac.id || Date.now() - (REC.t || 0) > 30000)) { loadRecords(ac, true); return; }
+  renderLog();
+  $('#main').insertAdjacentHTML('afterbegin', `<div class="small muted" style="margin-bottom:8px">${REC.busy ? 'Loading the journey log from the office…' : '📴 Showing what is on this iPad. The full journey log from the office shows when there is a connection.'}</div>`);
+}
 function renderRecords() {
   const ac = acOf(S.acId); if (!ac) { S.tab = 'ac'; return render(); }
-  if (REC.acId !== ac.id || (!REC.data && !REC.err && !REC.busy)) { REC.data = null; REC.err = ''; loadRecords(ac, true); }
+  if (REC.acId !== ac.id) { REC.data = null; REC.err = ''; loadRecords(ac, true); return; }
   const W = REC.q.toLowerCase().split(/\s+/).filter(Boolean), F = REC.f === 'lb' ? 'mx' : REC.f === 'jl' ? 'pilot' : 'all', bk = REC.data ? recBook(ac, REC.data, W, F) : { html: [], docs: {} };
-  $('#main').innerHTML = `<div class="bar" style="margin-bottom:8px"><h1 style="margin:0">📚 Records — ${esc(ac.reg)}</h1><div class="sp"></div><span class="small muted">${REC.at ? 'From the office · ' + esc(fDT(REC.at)) : ''}</span><button class="btn" id="recR">↻ Reload</button></div>
-    <div class="small muted" style="margin:-4px 0 10px">The official journey log kept in Boreal MX, page by page: flights, pilot entries and the maintenance entries with their documents. Read only — needs a connection.</div>
+  const home = LS.get('home', null), mine = jlMine(ac);
+  $('#main').innerHTML = `${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
+    ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
+    <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">📒 Journey Log — ${esc(ac.reg)}</h1><div class="sp"></div><span class="small muted">${REC.at ? 'From the office · ' + esc(fDT(REC.at)) : ''}</span><button class="btn" id="recR">↻ Reload</button></div>
+    <div class="small muted" style="margin:-4px 0 10px">The journey log kept in Boreal MX, page by page: flights, pilot entries and the maintenance entries with their documents. “Waiting” means the office has not posted it yet.</div>
+    ${mine.length ? `<div class="card" style="border-left:4px solid #d97706"><h2 style="margin-top:0">On this iPad — not in the journey log yet</h2><div class="small muted" style="margin-bottom:6px">Drafts, entries waiting to send, entries the office has not received yet, and entries sent back. Tap one to open it.</div>${mine.map((o, i) => `<div class="bar" style="padding:8px 0;border-top:1px solid var(--line);${o.kind === 'line' || o.kind === 'defect' ? 'cursor:pointer' : ''}" data-mine="${i}"><span>${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span></div>`).join('')}</div>` : ''}
     <div class="bar" style="margin-bottom:10px"><input type="search" id="recQ" placeholder="🔍 Search — date, WR, part, words…" value="${esc(REC.q)}" style="flex:1;min-width:220px;font-size:17px;padding:10px">
       ${[['all', 'All'], ['lb', 'Maintenance only'], ['jl', 'Pilot entries only']].map(([k, l]) => `<button class="btn ${REC.f === k ? 'pri' : ''}" data-rf="${k}">${l}</button>`).join('')}</div>
-    ${REC.busy ? '<div class="card muted">Loading the records…</div>' : REC.err && !(REC.data && ((REC.data.jl || []).length || (REC.data.lb || []).length)) ? `<div class="card">${esc(REC.err)}</div>` : bk.html.join('') || '<div class="card muted">Nothing matches.</div>'}`;
+    ${REC.busy && !REC.data ? '<div class="card muted">Loading the journey log…</div>' : REC.err && !(REC.data && ((REC.data.jl || []).length || (REC.data.lb || []).length)) ? `<div class="card">${esc(REC.err)}</div>` : bk.html.join('') || '<div class="card muted">Nothing matches.</div>'}`;
   $('#recR').onclick = () => loadRecords(ac, true);
+  $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
+  $$('[data-mine]').forEach(r => r.onclick = () => { const o = mine[+r.dataset.mine]; if (o.kind === 'line') lineForm(ac, o.pg, o.x); else if (o.kind === 'defect') defectForm(ac, o.pg, o.x); });
   const q = $('#recQ'); q.oninput = () => { REC.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const pos = q.selectionStart; renderRecords(); const n = $('#recQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } }, 250); };
   $$('[data-rf]').forEach(b => b.onclick = () => { REC.f = b.dataset.rf; renderRecords(); });
   $$('[data-rdo]').forEach(b => b.onclick = () => { const x = bk.docs[b.dataset.rdo]; if (!x) return; const { r, n, e } = x;
@@ -1162,7 +1178,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v50';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v51';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
@@ -1175,6 +1191,7 @@ async function refreshNow() {
     if (DEMO || !S.pilot) { render(); toast(`Up to date — app ${APP_VER}${DEMO ? ' (demo)' : ''}`); return; }
     let sent = true; try { await within(trySend(true), 20000); } catch (e) { sent = false; }
     const a = await within(pullFeed(), 15000).catch(() => false); await within(pullStatus(), 15000).catch(() => false);
+    if (S.acId && acOf(S.acId)) REC.t = 0;
     if (!document.querySelector('.modal')) render();
     toast(a ? `Up to date — ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · feed from Boreal MX ${S.feed.at ? new Date(S.feed.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''} · app ${APP_VER}${sent ? '' : ' · some entries could not be sent'}` : 'Could not reach Boreal MX — check the connection and try again', !a);
   } catch (e) { toast('Refresh failed: ' + e.message, true); }
