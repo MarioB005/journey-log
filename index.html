@@ -949,16 +949,18 @@ function printPage(pg, ac) {
 function fcTable(ac, pg, rows, cls) {
   // AD F-2004-055: Part B (pilot, daily) and Part A (fluid replacement) shown together, Part A just under Part B;
   // Part B signed today with the OAT at −15 °C or above → Part A greyed for the day (AD not applicable)
-  const hydB = rows.find(isHydAd), isHydA = f => /F-2004-055/i.test((f && f.name) || '') && !f.pilot;
+  const hydB = rows.find(isHydAd), aId = hydB ? String(hydB.id || '').split('~')[0] : '', isHydA = f => !!f && !f.pilot && (f.id === aId || /F-2004-055/i.test(f.name || ''));
   if (hydB) { const ok = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => p.defects || []).some(d => d.sig && d.itemId && d.itemId === hydB.id && d.date === today() && /not applicable/i.test(d.action || ''));
-    rows.filter(isHydA).forEach(a => { a._hydNa = ok; if (ok) a.st = 'hna'; }); }
+    const A = rows.find(isHydA), aIn = A && !((A.rem != null && A.rem <= 0) || (A.days != null && A.days < 0));
+    if (aIn) { hydB._hydOk = true; hydB.st = 'hna'; }   // fluid replaced within 110 h and 1 month (signed by an AME): no pilot check needed
+    else rows.filter(isHydA).forEach(a => { a._hydNa = ok; if (ok) a.st = 'hna'; }); }
   const prim = f => hydB && isHydA(f) && f !== hydB ? prim0(hydB) : prim0(f);
   const prim0 = f => { const w = f.why || '';
     if (/Hours/.test(w) && has(f.dueH)) return 'h'; if (/Calendar/.test(w) && f.dueD) return 'd'; if (/Cycles/.test(w) && has(f.dueC)) return 'c';
     if (f.rem != null && f.rem <= 0) return 'h'; if (f.days != null && f.days < 0) return 'd'; if (f.remC != null && f.remC <= 0) return 'c';
     return has(f.dueH) ? 'h' : f.dueD ? 'd' : 'c'; };
   const also = (f, k) => [k !== 'h' && has(f.dueH) ? `${fH(f.dueH)} h (${fH(f.rem)} left)` : '', k !== 'd' && f.dueD ? `${fD(f.dueD)} (${f.days} days)` : '', k !== 'c' && has(f.dueC) ? `${fC(f.dueC)} ${f.cName || 'cycles'} (${fC(f.remC)} left)` : ''].filter(Boolean);
-  const name = (f, k) => `${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}${f.pilot ? '<span class="why p">PILOT</span>' : ''}${f._hydNa ? '<div class="small" style="color:#4b5563">✓ Not applicable today — Part B: OAT found −15 °C or above</div>' : ''}${also(f, k).length ? `<div class="small muted">or ${also(f, k).map(esc).join(' · ')} — whichever comes first</div>` : ''}`;
+  const name = (f, k) => `${f.st === 'over' ? '⛔ ' : f.st === 'warn' ? '⚠ ' : ''}${esc(f.name)}${f.pilot ? '<span class="why p">PILOT</span>' : ''}${f._hydNa ? '<div class="small" style="color:#4b5563">✓ Not applicable today — Part B: OAT found −15 °C or above</div>' : ''}${f._hydOk ? '<div class="small" style="color:#4b5563">✓ Hydraulic fluid replaced less than 110 h and 1 month ago (Part A, signed by maintenance) — no check needed</div>' : ''}${!f.pilot && f.last && hydB && isHydA(f) ? `<div class="small" style="color:#1f4f82"><b>Hydraulic fluid last replaced:</b> ${f.last.date ? esc(fD(f.last.date)) : ''}${has(f.last.hrs) ? ` at ${esc(fH(f.last.hrs))} h` : ''}</div>` : ''}${also(f, k).length ? `<div class="small muted">or ${also(f, k).map(esc).join(' · ')} — whichever comes first</div>` : ''}`;
   const S3 = [['h', 'By hours', 'Next due (Hrs)', 'Remaining (Hrs)', f => fH(f.dueH), f => fH(f.rem), f => f.rem],
     ['d', 'By calendar', 'Next due (Date)', 'Remaining (Days)', f => fD(f.dueD), f => String(f.days), f => f.days],
     ['c', 'By cycles', 'Next due (Cycles)', 'Remaining (Cycles)', f => `${fC(f.dueC)}${f.cName ? ` <span class="small muted">${esc(f.cName)}</span>` : ''}`, f => fC(f.remC), f => f.remC]];
@@ -1179,6 +1181,7 @@ function hydCheck(ac, pg, f, go) {
     $('[data-x]', b).onclick = close; G.onclick = () => { if (!act) return; close(); go(act); }; });
 }
 function taskCell(ac, f) {
+  if (f._hydOk) return '<button class="btn sm" disabled style="opacity:.45" title="Hydraulic fluid replaced within the limits — signed by maintenance (Part A)">✍ Done</button>';
   const t = Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => (p.defects || []).concat(p.tasks || [])).filter(t => t.sig && t.itemId && t.itemId === f.id && t.date === today()).pop();
   const pend = k => Object.values(S.pages).filter(p => p.acId === ac.id).flatMap(p => p[k] || []).filter(w => w.ame && w.sig && !w.posted).pop();
   if (/bleed\s*valve/i.test(f.name) && pend('bvc')) return ameTag(pend('bvc'));
@@ -1302,7 +1305,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v58';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v59';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
