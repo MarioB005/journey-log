@@ -440,7 +440,7 @@ function renderLogin() {
     <div class="grid">${fld('Pilot ID (capitals count)', 'id', '', { ph: 'e.g. AndG' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
     <div class="small muted" style="margin-top:8px">Your ID and password are set up by the office. The first sign-in on an iPad needs a connection.${!DEMO && !(S.feed.aircraft || []).length ? ' The aircraft list comes from Boreal MX at the first sign-in.' : ''}</div>
     <div class="bar" style="margin-top:14px"><button class="btn" id="forgot">Forgot password?</button><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div>
-    <div class="small" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">▶ <a href="help.html">Training videos</a> — how to install and use the Journey Log. New pilot? Send your e-mail address to the DOM so “Forgot password” can e-mail you a code.</div></div>`;
+    <div class="small" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">▶ <a href="help.html">Training videos</a> — how to use the Journey Log. New pilot? Send your e-mail address to the DOM so “Forgot password” can e-mail you a code.</div></div>`;
   $('#forgot').onclick = () => forgotPw($('[data-k=id]').value.trim());
   $$('[data-k=id], [data-k=fid]').forEach(el => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.setAttribute('spellcheck', 'false'); });
   const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);

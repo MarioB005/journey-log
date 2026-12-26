@@ -21,7 +21,7 @@ ol{margin:6px 0 0 20px;padding:0}li{margin:4px 0}
 <h1>Help and training videos</h1>
 <div class="card note"><h2>New pilot? Send your e-mail address to the DOM</h2>
 <p>Send your e-mail address to the Director of Maintenance (Mario Blais). It is added to your pilot account so that <b>Forgot password?</b> can e-mail you a reset code on your phone or iPad.</p></div>
-<div class="card"><h2>1 · Installing the Journey Log on the iPad</h2><p class="muted">Opening the web link in Chrome, adding the app to the Home Screen, signing in, and Forgot password.</p>
+<div class="card" id="instCard" style="display:none"><h2>1 · Installing the Journey Log on the iPad</h2><p class="muted">Opening the web link in Chrome, adding the app to the Home Screen, signing in, and Forgot password.</p>
 <video controls playsinline preload="metadata" src="training-install.mp4" data-v="install"></video><div class="ack" data-ack="install"></div></div>
 <div class="card"><h2>2 · Using the Journey Log</h2><p class="muted">Forecast and pilot tasks, power and bleed valve checks, configuration changes, defects, log lines, Sync status and the PDF.</p>
 <video controls playsinline preload="metadata" src="training-journey-log.mp4" data-v="jl"></video><div class="ack" data-ack="jl"></div></div>
@@ -37,7 +37,10 @@ ol{margin:6px 0 0 20px;padding:0}li{margin:4px 0}
 const L = { get(k, d) { try { const v = localStorage.getItem('jl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jl.' + k, JSON.stringify(v)); } catch (e) { } } };
 const TV = { install: 'training video acknowledged — 1 · Installing the Journey Log', jl: 'training video acknowledged — 2 · Using the Journey Log' };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const pilot = L.get('pilot', null), uidS = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const pilot = L.get('pilot', null);
+{ const f = (L.get('feed', {}) || {}).installFor, who = Array.isArray(f) ? f : ['CamS'];   // the installation video: only for the pilots set in Boreal MX (Journey Log › Settings & set-up)
+  if (pilot && (!who.length || who.includes(pilot.id))) document.getElementById('instCard').style.display = ''; }
+const uidS = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const fdt = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 function ackedAt(v) { if (!pilot) return ''; const a = (L.get('ack', {})[pilot.id] || {})[v]; const f = ((L.get('feed', {}) || {}).training || {})[pilot.id] || {}; return a || f[v] || ''; }
 document.querySelectorAll('video[data-v]').forEach(vd => { const v = vd.dataset.v, box = document.querySelector(`[data-ack="${v}"]`);
