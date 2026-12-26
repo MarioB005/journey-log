@@ -380,7 +380,7 @@ function render() {
       <div style="display:flex;flex-direction:column;gap:8px"><button class="btn" data-pw style="text-align:left">🔑 Change my password</button><button class="btn" data-out style="text-align:left">⏏ Sign out of this iPad</button></div>
       <div class="bar" style="margin-top:12px"><div class="sp"></div><button class="btn" data-x>Close</button></div>`, (b, close) => {
       $('[data-x]', b).onclick = close; $('[data-pw]', b).onclick = () => { close(); changePw(); };
-      $('[data-out]', b).onclick = async () => { close(); if (await confirmBox('Sign out of the Journey Log on this iPad? Unsent entries stay on the iPad and are sent at the next sign-in.', 'Sign out')) { S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); render(); } }; });
+      $('[data-out]', b).onclick = async () => { close(); if (await confirmBox('Sign out of the Journey Log on this iPad? Unsent entries stay on the iPad and are sent at the next sign-in.', 'Sign out')) { await sessEnd('sign-out'); S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); render(); } }; });
   if (S.acId && !acOf(S.acId)) S.acId = null;
   const ac = S.acId && acOf(S.acId);
   const unsent = Object.values(S.pages).reduce((a, p) => a + p.lines.filter(L => L.sig && !L.sentAt).length + p.defects.filter(d => d.sig && !d.sentAt).length + p.power.filter(d => d.sig && !d.sentAt).length + (p.tasks || []).filter(d => d.sig && !d.sentAt).length + (p.bvc || []).filter(d => d.sig && !d.sentAt).length, 0);
@@ -399,7 +399,7 @@ function render() {
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   if (S.tab === 'rec') S.tab = 'log';
-  ({ ac: renderAircraft, log: renderJournal, fc: renderForecast, out: renderOutbox })[S.tab]();
+  ({ ac: renderAircraft, log: renderJournal, fc: renderForecast, out: renderOutbox })[S.tab](); try { trainNag(); } catch (e) { }
 }
 
 /* ---------- forgot password: a code by e-mail to the pilot, or a request to the office ---------- */
@@ -444,7 +444,7 @@ function renderLogin() {
   $('#forgot').onclick = () => forgotPw($('[data-k=id]').value.trim());
   $$('[data-k=id], [data-k=fid]').forEach(el => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.setAttribute('spellcheck', 'false'); });
   const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);
-    try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence, at: Date.now() }; touchUse(); LS.set('lastUse', Date.now()); setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'fc'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
+    try { const a = await checkPilot(id, pw); S.pilot = { id: a.id, name: a.name, licence: a.licence, at: Date.now() }; sessQueue(navigator.onLine ? 'sign-in' : 'sign-in (no connection)'); setTimeout(sessFlush, 1500); touchUse(); LS.set('lastUse', Date.now()); setTimeout(pullStatus, 500); const h = LS.get('home', null); if (h && acOf(h)) { S.acId = h; S.tab = 'fc'; } else S.tab = 'ac'; save(); render(); trySend(); } catch (e) { toast(e.message, true); } };
   $('#go').onclick = go; $('[data-k=pw]').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
@@ -1212,13 +1212,33 @@ let _lastUse = LS.get('lastUse', 0) || 0, _warned = false;
 const touchUse = () => { _lastUse = Date.now(); _warned = false; if (!touchUse._t || Date.now() - touchUse._t > 20000) { touchUse._t = Date.now(); LS.set('lastUse', _lastUse); } };
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, touchUse, { passive: true, capture: true }));
 const idleMin = () => num(S.feed && S.feed.signOutMin);
+// 🕓 sign-in history for the office (Boreal MX › Journey Log › Settings & set-up): every sign-in / sign-out is logged (kept on the iPad until there is a connection),
+//    and the iPad's current state (who is signed in, which aircraft, last contact) is kept up to date
+const devId = () => { let d = LS.get('devId', ''); if (!d) { d = uid() + uid(); LS.set('devId', d); } return d; };
+const devName = () => { const h = LS.get('home', null), a = h && acOf(h); return a ? a.reg + ' iPad' : 'iPad — no aircraft assigned'; };
+function sessQueue(ev) { if (DEMO || !S.pilot) return; const q = LS.get('sessQ', []);
+  q.push({ at: new Date().toISOString(), device_id: devId(), device_name: devName(), ac_reg: (acOf(S.acId) || {}).reg || '', pilot_id: S.pilot.id, pilot_name: S.pilot.name, event: ev, app_ver: APP_VER }); LS.set('sessQ', q.slice(-300)); }
+async function sessFlush(out) { if (DEMO || !navigator.onLine || !LS.get('token', '')) return;
+  const q = LS.get('sessQ', []);
+  if (q.length) try { await within(rest('jl_signins', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(q) }), 8000); LS.set('sessQ', LS.get('sessQ', []).slice(q.length)); } catch (e) { }
+  const p = S.pilot || {};
+  try { await within(rest('jl_devices?on_conflict=device_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ device_id: devId(), device_name: devName(), ac_reg: (acOf(S.acId) || {}).reg || '', pilot_id: p.id || '', pilot_name: p.name || '',
+    signed_in: !!S.pilot && !out, signed_in_at: p.at ? new Date(p.at).toISOString() : null, last_seen: new Date().toISOString(), app_ver: APP_VER, ua: navigator.userAgent.slice(0, 200) }) }), 8000); } catch (e) { } }
+async function sessEnd(ev) { sessQueue(ev); try { await sessFlush(true); } catch (e) { } }
+setInterval(() => { if (S.pilot) sessFlush(); }, 5 * 60000);
+setTimeout(() => { if (S.pilot && LS.get('sessQ', []).length) sessFlush(); }, 4000);
+// 📺 training video: until the pilot has confirmed he watched “Using the Journey Log”, a reminder shows at the top (confirmed on this iPad, or on any iPad once the office publishes)
+const trainedJl = () => !S.pilot || !!((LS.get('ack', {})[S.pilot.id] || {}).jl || (((S.feed || {}).training || {})[S.pilot.id] || {}).jl);
+function trainNag() { if (DEMO || trainedJl() || S.tab === 'ac' || !$('#main') || $('#trainNag')) return;
+  $('#main').insertAdjacentHTML('afterbegin', `<div class="warnbox" id="trainNag" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">📺 <span><b>${esc(S.pilot.name)}</b>, please watch the training video <b>Using the Journey Log</b> and confirm you understood it.</span><div class="sp"></div><a class="btn sm pri" href="help.html" style="text-decoration:none">▶ Watch now</a></div>`); }
 async function pilotSignOut(msg) { if (!S.pilot) return; try { if (navigator.onLine) await trySend(true); } catch (e) { }
+  await sessEnd('auto sign-out');
   S.pilot = null; LS.set('token', ''); LS.set('refresh', ''); save(); document.querySelectorAll('.modal').forEach(m => (m.closest('.ov') || m).remove()); render(); if (msg) toast(msg); }
 function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_lastUse) touchUse(); const left = _lastUse + m * 60000 - Date.now();
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v53';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v54';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {

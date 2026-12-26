@@ -12,6 +12,7 @@ main{max-width:980px;margin:0 auto;padding:18px}
 h1{font-size:24px;margin:4px 0 14px}h2{font-size:19px;margin:0 0 6px}
 p{margin:6px 0}.muted{color:#5b6573;font-size:14px}
 video{width:100%;border-radius:10px;background:#000;margin-top:10px}
+.ack{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f4f6f9;font-size:15px}.ack.ok{background:#e7f6ec;color:#1e5b2e}.ack button{font:inherit;font-weight:700;padding:10px 14px;border-radius:8px;border:0;background:#1e7b34;color:#fff;margin-top:6px}.ack button:disabled{background:#9aa4b2}
 .note{border-left:5px solid var(--orange);background:#fff7f0}
 ol{margin:6px 0 0 20px;padding:0}li{margin:4px 0}
 </style></head><body>
@@ -21,13 +22,36 @@ ol{margin:6px 0 0 20px;padding:0}li{margin:4px 0}
 <div class="card note"><h2>New pilot? Send your e-mail address to the DOM</h2>
 <p>Send your e-mail address to the Director of Maintenance (Mario Blais). It is added to your pilot account so that <b>Forgot password?</b> can e-mail you a reset code on your phone or iPad.</p></div>
 <div class="card"><h2>1 · Installing the Journey Log on the iPad</h2><p class="muted">Opening the web link in Chrome, adding the app to the Home Screen, signing in, and Forgot password.</p>
-<video controls playsinline preload="metadata" src="training-install.mp4"></video></div>
+<video controls playsinline preload="metadata" src="training-install.mp4" data-v="install"></video><div class="ack" data-ack="install"></div></div>
 <div class="card"><h2>2 · Using the Journey Log</h2><p class="muted">Forecast and pilot tasks, power and bleed valve checks, configuration changes, defects, log lines, Sync status and the PDF.</p>
-<video controls playsinline preload="metadata" src="training-journey-log.mp4"></video></div>
+<video controls playsinline preload="metadata" src="training-journey-log.mp4" data-v="jl"></video><div class="ack" data-ack="jl"></div></div>
 <div class="card"><h2>Quick reminders</h2><ol>
 <li><b>Morning:</b> Forecast › ✍ Done on your pilot items › apply your stamp.</li>
 <li><b>After each flight:</b> ＋ New line › fill it in › apply your stamp.</li>
 <li><b>Defect or configuration change:</b> ＋ AWC / Config. change / Defect.</li>
 <li><b>Mistake?</b> ↶ Undo works for 2 minutes after you stamp.</li>
 <li>The videos need an internet connection.</li></ol></div>
-</main></body></html>
+</main>
+<script>
+/* training videos: watch at least 90 % of the video, then the pilot confirms — the confirmation goes to the office (Boreal MX › Journey Log › Sign-in history) */
+const L = { get(k, d) { try { const v = localStorage.getItem('jl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('jl.' + k, JSON.stringify(v)); } catch (e) { } } };
+const TV = { install: 'training video acknowledged — 1 · Installing the Journey Log', jl: 'training video acknowledged — 2 · Using the Journey Log' };
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pilot = L.get('pilot', null), uidS = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const fdt = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function ackedAt(v) { if (!pilot) return ''; const a = (L.get('ack', {})[pilot.id] || {})[v]; const f = ((L.get('feed', {}) || {}).training || {})[pilot.id] || {}; return a || f[v] || ''; }
+document.querySelectorAll('video[data-v]').forEach(vd => { const v = vd.dataset.v, box = document.querySelector(`[data-ack="${v}"]`);
+  const seen = () => { let t = 0; for (let i = 0; i < vd.played.length; i++) t += vd.played.end(i) - vd.played.start(i); return vd.duration ? t / vd.duration : 0; };
+  const draw = () => { const at = ackedAt(v);
+    if (!pilot) { box.className = 'ack'; box.innerHTML = 'Sign in to the Journey Log first, then come back here to confirm you watched this video.'; return; }
+    if (at) { box.className = 'ack ok'; box.innerHTML = `✔ Watched and confirmed by <b>${esc(pilot.name)}</b> on ${esc(fdt(at))}.`; return; }
+    const ok = seen() >= 0.9; box.className = 'ack';
+    box.innerHTML = `<b>${esc(pilot.name)}</b> — ${ok ? 'please confirm:' : 'watch the whole video, then confirm here.'}<br><button type="button" ${ok ? '' : 'disabled'}>✔ I watched this video and I understand it</button>`;
+    const b = box.querySelector('button'); b.onclick = () => { const at = new Date().toISOString();
+      let dev = L.get('devId', ''); if (!dev) { dev = uidS() + uidS(); L.set('devId', dev); }
+      const feed = L.get('feed', {}) || {}, home = L.get('home', null), ac = (feed.aircraft || []).find(a => a.id === home);
+      const q = L.get('sessQ', []); q.push({ at, device_id: dev, device_name: ac ? ac.reg + ' iPad' : 'iPad — no aircraft assigned', ac_reg: ac ? ac.reg : '', pilot_id: pilot.id, pilot_name: pilot.name, event: TV[v], app_ver: 'help' }); L.set('sessQ', q.slice(-300));
+      const a = L.get('ack', {}); a[pilot.id] = Object.assign({}, a[pilot.id], { [v]: at }); L.set('ack', a); draw();
+      box.insertAdjacentHTML('beforeend', '<div style="font-size:13px;margin-top:4px">Thank you — it goes to the office the next time the Journey Log has a connection.</div>'); }; };
+  let was = false; vd.addEventListener('timeupdate', () => { const now = seen() >= 0.9; if (now !== was) { was = now; draw(); } }); vd.addEventListener('ended', draw); draw(); });
+</script></body></html>
