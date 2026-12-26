@@ -260,7 +260,22 @@ const ST_TXT = { draft: 'Draft', signed: 'Signed — waiting to send', sent: 'Se
 
 /* ---------- UI helpers ---------- */
 function toast(m, bad) { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 4200 : 2400); }
-function modal(html, onReady) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(m); const close = () => m.remove(); onReady && onReady(m.firstChild, close); return close; }
+function modal(html, onReady) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(m); const close = () => m.remove(); onReady && onReady(m.firstChild, close); try { wbBtns(m); } catch (e) { } return close; }
+// ⚖ a “W&B chart” button beside every W&B Ref. # box (log line, AWC / configuration entry, forecast task)
+function wbBtns(root) { const ac = acOf(S.acId); if (!ac) return; const put = () => $$('input[data-k="wb"]', root).forEach(i => { const L = i.closest('label') || i; if (L.nextElementSibling && L.nextElementSibling.matches && L.nextElementSibling.matches('[data-wbc]')) return;
+    L.insertAdjacentHTML('afterend', `<button type="button" class="btn sm" data-wbc style="margin-top:4px">⚖ W&amp;B chart — ${esc(ac.reg)}</button>`); L.nextElementSibling.onclick = () => wbChart(ac); });
+  put(); new MutationObserver(put).observe(root, { childList: true, subtree: true }); }
+// the W&B configuration chart of the aircraft, as published by Boreal MX with the records (kept on the iPad for use with no connection)
+async function wbChart(ac) { let c = REC.acId === ac.id && REC.data && REC.data.wbChart || (LS.get('wbc', {})[ac.id] || null);
+  if (!c && navigator.onLine && !DEMO) { try { const rows = await rest(`jl_records?select=data&ac_id=eq.${encodeURIComponent(ac.id)}`); c = rows && rows[0] && rows[0].data && rows[0].data.wbChart || null; } catch (e) { } }
+  if (!c || !c.html) return toast(`The W&B chart of ${ac.reg} is not published yet — ask maintenance (Boreal MX › Journey Log › Records to the iPads)`, true);
+  wbKeep(ac.id, c);
+  const ov = document.createElement('div'); ov.className = 'modal'; ov.style.zIndex = 200;
+  ov.innerHTML = `<div class="box" style="max-width:min(1120px,98vw);width:98vw;padding:10px"><div class="bar" style="margin-bottom:6px"><b style="font-size:18px">⚖ W&amp;B configurations — ${esc(ac.reg)}</b><span class="small muted">Amendment # ${esc(c.amend ?? '')}${c.date ? ' · ' + esc(fD(c.date)) : ''}</span><div class="sp"></div><button class="btn" data-wp>🖨 Print</button><button class="btn" data-wx>✕ Close</button></div>
+    <iframe title="W&B configuration chart" style="width:100%;height:78vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe></div>`;
+  document.body.appendChild(ov); const fr = $('iframe', ov); fr.srcdoc = c.html;
+  $('[data-wx]', ov).onclick = () => ov.remove(); $('[data-wp]', ov).onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('Print: ' + e.message, true); } }; }
+function wbKeep(acId, c) { if (!c || !c.html) return; const all = LS.get('wbc', {}); if (all[acId] && all[acId].html === c.html) return; all[acId] = c; LS.set('wbc', all); }
 function confirmBox(msg, ok = 'OK') { return new Promise(res => modal(`<p style="font-size:17px;margin-top:0">${msg}</p><div class="bar"><div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>${esc(ok)}</button></div>`, (b, close) => { $('[data-x]', b).onclick = () => { close(); res(false); }; $('[data-ok]', b).onclick = () => { close(); res(true); }; })); }
 const fld = (lbl, k, v, o = {}) => `<label class="f">${lbl}${o.no ? ` <span class="no">${o.no}</span>` : ''}<input data-k="${k}" value="${esc(v ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.ro ? 'readonly' : ''} ${o.inputmode ? `inputmode="${o.inputmode}"` : ''} ${o.list ? `list="${o.list}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''}></label>`;
 const nfld = (lbl, k, v, o = {}) => fld(lbl, k, v, Object.assign({ inputmode: 'decimal' }, o));
@@ -391,10 +406,10 @@ function render() {
     ${views.length ? `<div class="seg">${views.map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>` : ''}
     ${ac ? `<button class="btn pri" id="ndf" style="background:#152740;border-color:#152740">＋ AWC / Config. change / Defect</button>` : ''}
     <div class="seg"><button class="${S.tab === 'out' ? 'on' : ''}" data-t="out">🔄 Sync status${unsent ? ` <span class="n">${unsent}</span>` : ''}</button></div>
-    ${ac ? `<span class="vr"></span><button class="btn pri" id="nl">＋ New line</button><button class="btn" id="pdf">🖨 PDF</button>` : ''}`;
+    ${ac ? `<span class="vr"></span><button class="btn pri" id="nl">＋ New line</button><button class="btn" id="pdf">🖨 PDF</button><button class="btn" id="wbc" title="W&B configuration chart of this aircraft">⚖ W&amp;B</button>` : ''}`;
   if (ac) { $('#nl').onclick = () => { const q = roomFor(ac); if (!q) return; if (S.tab !== 'log') { S.tab = 'log'; render(); } lineForm(ac, q); };
     $('#ndf').onclick = () => { const q = roomFor(ac); if (q) defectForm(ac, q, null, { type: 'awc', desc: 'AWC — daily inspection', action: 'AWC completed — aircraft serviceable' }); };
-    $('#pdf').onclick = () => allPdf(ac).catch(e => toast('PDF: ' + e.message, true)); }
+    $('#pdf').onclick = () => allPdf(ac).catch(e => toast('PDF: ' + e.message, true)); $('#wbc').onclick = () => wbChart(ac); }
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
@@ -440,7 +455,7 @@ function renderLogin() {
     <div class="grid">${fld('Pilot ID (capitals count)', 'id', '', { ph: 'e.g. AndG' })}${fld('Password', 'pw', '', { type: 'password' })}</div>
     <div class="small muted" style="margin-top:8px">Your ID and password are set up by the office. The first sign-in on an iPad needs a connection.${!DEMO && !(S.feed.aircraft || []).length ? ' The aircraft list comes from Boreal MX at the first sign-in.' : ''}</div>
     <div class="bar" style="margin-top:14px"><button class="btn" id="forgot">Forgot password?</button><div class="sp"></div><button class="btn pri" id="go">Sign in</button></div>
-    <div class="small" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">▶ <a href="help.html">Training videos</a> — how to use the Journey Log. New pilot? Send your e-mail address to the DOM so “Forgot password” can e-mail you a code.</div></div>`;
+    <div class="small" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">▶ <a href="help.html">Training videos</a> — how to use the Journey Log. Your first password is given to you by the DOM.</div></div>`;
   $('#forgot').onclick = () => forgotPw($('[data-k=id]').value.trim());
   $$('[data-k=id], [data-k=fid]').forEach(el => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.setAttribute('spellcheck', 'false'); });
   const go = async () => { const id = $('[data-k=id]').value.trim(), pw = $('[data-k=pw]').value; if (!id || !pw) return toast('Enter your pilot ID and password', true);
@@ -783,7 +798,7 @@ async function pageMx(pg, ac) {
 // how full the lower half of a page is: one row per pilot entry, one per maintenance item (+1 for its statement)
 const ENT_ROWS_PER_PAGE = 12;
 const entRows = (pg, ac) => pg.defects.length + pageMxSync(pg, ac, REC.acId === ac.id ? REC.data : null).reduce((n, e) => n + (e.items.length || 1) + 1, 0);
-function recQuiet(ac) { if (REC.busy || REC.acId === ac.id && REC.data) return; rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`).then(rows => { if (rows && rows[0]) { REC = Object.assign(REC, { acId: ac.id, data: rows[0].data, at: rows[0].updated_at, err: '', t: Date.now() }); if (S.tab === 'log' && S.acId === ac.id && !document.querySelector('.modal')) render(); } }).catch(() => { }); }
+function recQuiet(ac) { if (REC.busy || REC.acId === ac.id && REC.data) return; rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`).then(rows => { if (rows && rows[0]) { REC = Object.assign(REC, { acId: ac.id, data: rows[0].data, at: rows[0].updated_at, err: '', t: Date.now() }); if (rows[0].data && rows[0].data.wbChart) wbKeep(ac.id, rows[0].data.wbChart); if (S.tab === 'log' && S.acId === ac.id && !document.querySelector('.modal')) render(); } }).catch(() => { }); }
 // one PDF with every journey-log page of the aircraft, oldest first, that opens on the last sheet (scroll up for the earlier pages)
 async function allPdf(ac) {
   const win = (() => { try { return window.open('', '_blank'); } catch (e) { return null; } })();
@@ -954,7 +969,7 @@ let REC = { acId: '', data: null, at: '', err: '', busy: false, q: '', f: 'all' 
 async function loadRecords(ac, force) {
   if (REC.busy || (!force && REC.acId === ac.id && REC.data)) return; REC = Object.assign(REC, { acId: ac.id, busy: true, err: '' }); render();
   try { const rows = await rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`); const r = rows && rows[0];
-    REC.data = r ? r.data : { jl: [], lb: [] }; REC.at = r ? r.updated_at : ''; if (!r) REC.err = 'No records published for this aircraft yet — ask maintenance to publish them from Boreal MX.'; }
+    REC.data = r ? r.data : { jl: [], lb: [] }; REC.at = r ? r.updated_at : ''; if (r && r.data && r.data.wbChart) wbKeep(ac.id, r.data.wbChart); if (!r) REC.err = 'No records published for this aircraft yet — ask maintenance to publish them from Boreal MX.'; }
   catch (e) { if (!(REC.data && REC.acId === ac.id)) REC.data = null; REC.err = /jl_records|PGRST205|404/i.test(e.message) ? 'The records are not set up on the server yet — ask maintenance.' : 'The records need a connection — ' + e.message; }
   REC.busy = false; REC.t = Date.now(); if (S.tab === 'log' && !document.querySelector('.modal')) render();
 }
