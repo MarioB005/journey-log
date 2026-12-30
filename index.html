@@ -651,11 +651,12 @@ function lineForm(ac, pg, L0) {
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
     ${L.note ? `<div class="small muted" style="margin-top:8px">Note: ${esc(L.note)}</div>` : ''}
     <div id="lwarn" style="margin-top:10px"></div>
-    <div class="bar" style="margin-top:16px">${L0 && ((!L0.sentAt && idx === pg.lines.length - 1) || (L0.returned && !L0.posted)) ? '<button class="btn danger" data-del>Delete line</button>' : ''}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✔ Stamp line</button>`}</div>`, (b, close) => {
+    <div class="bar" style="margin-top:16px">${L0 && ((!L0.sentAt && idx === pg.lines.length - 1) || (L0.returned && !L0.posted)) ? '<button class="btn danger" data-del>Delete line</button>' : ''}${locked ? '' : '<button class="btn" data-ldf title="Report a defect or an over-limit (overtorque, overspeed, over-temp…) from this flight — this line stays open">⚠ Report a defect</button>'}<div class="sp"></div><button class="btn" data-x>${locked ? 'Close' : 'Cancel'}</button>${locked ? '' : `<button class="btn" data-sv>Save draft</button><button class="btn pri" data-sg>✔ Stamp line</button>`}</div>`, (b, close) => {
     const v = k => ($(`[data-k="${k}"]`, b) || {}).value;
     const tm = k => { const el = $(`[data-k="${k}"]`, b); if (!el || el.readOnly) return; el.addEventListener('input', () => { const d = el.value.replace(/\D/g, ''); if (/^\d{4}$/.test(el.value)) el.value = d.slice(0, 2) + ':' + d.slice(2); });
       el.addEventListener('blur', () => { el.value = fmtHM(el.value); upd(); }); };
     tm('up'); tm('down');
+    $('[data-ldf]', b) && ($('[data-ldf]', b).onclick = () => { const q = roomFor(ac); if (!q) return; defectForm(ac, q, null, { type: 'defect', date: v('date') || today() }); });
     $('#wbUse', b) && ($('#wbUse', b).onclick = () => { $('[data-k=wb]', b).value = mWb; $('#wbHint', b).remove(); });
     const upd = () => {
       if (!locked) $('[data-k=flight]', b).value = flightOf(v('up'), v('down'));
@@ -783,7 +784,7 @@ function defectForm(ac, pg, d0, pre) {
       $('#lL', b).textContent = t === 'defect' ? 'Defect — what needs to be done' : t === 'config' ? 'Configuration change — what needs to be done' : t === 'awc' ? 'AWC — what was checked' : 'Entry';
       $('#lR', b).textContent = t === 'defect' ? 'Action taken (maintenance)' : 'Action taken — what was done';
       g('action').readOnly = locked || t === 'defect'; g('action').placeholder = t === 'defect' ? 'Maintenance fills this in' : t === 'config' ? 'e.g. Front seat removed, W&B Ref. # 5 in effect' : t === 'awc' ? 'e.g. AWC completed — aircraft serviceable' : '';
-      g('desc').placeholder = t === 'defect' ? 'Describe the defect' : t === 'config' ? 'e.g. Change to W&B Ref. # 5 — front seat removed' : t === 'awc' ? 'AWC — daily inspection' : '';
+      g('desc').placeholder = t === 'defect' ? 'Describe the defect — for an over-limit give the value and the time, e.g. Overtorque 113 % for 2 sec (VEMD OVER LIMIT)' : t === 'config' ? 'e.g. Change to W&B Ref. # 5 — front seat removed' : t === 'awc' ? 'AWC — daily inspection' : '';
       $('#eHelp', b).textContent = t === 'defect' ? 'Maintenance fills in the rectification and certification in Boreal MX.' : t === 'config' ? 'Pick the configuration from the aircraft’s W&B: the next log lines use its W&B Ref. #.' : t === 'awc' ? 'The W&B Ref. # is the configuration the aircraft is in for today’s flights — the next log lines start with it.' : '';
       const keepC = $('[data-cert]', b) ? certVal($('[data-cert]', b), $('[data-certo]', b)) : '';
       $('#certSlot', b).innerHTML = t === 'defect' ? '' : certSel(keepC || d.cert || certDef(t, d._f), locked);
@@ -1350,7 +1351,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v64';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v65';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
