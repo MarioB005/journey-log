@@ -101,7 +101,7 @@ table.log td.l{text-align:left}
 table.log tr.bf td{background:#f7f8fa;font-weight:700}
 table.log tr.sub td{border-top:1px dashed #c3ccd5}
 table.log .eng-l{font-size:10px;color:var(--mut);font-weight:700}
-table.log tr.pick{cursor:pointer}table.log tr.pick:hover td{background:var(--sel)}
+table.log tr.pick{cursor:pointer}#lcL tr.pick{cursor:pointer}#lcL tr.pick:hover td{background:var(--sel)}table.log tr.pick:hover td{background:var(--sel)}
 .sigimg{height:26px;max-width:120px;vertical-align:middle}
 .sigpad{border:2px dashed #9aa6b2;border-radius:10px;background:#fff;touch-action:none;width:100%;height:180px;display:block}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -126,6 +126,7 @@ table.fc td.r,table.fc th.r{text-align:right}
   <div class="brand">PHOENIX HELI-FLIGHT<small>Journey Log</small></div>
   <div class="sp"></div>
   <button class="pill hbtn" id="undo" title="Undo the last thing you did on this iPad" style="display:none">↶ Undo</button>
+  <button class="pill hbtn" id="locB" title="Airports, heliports, camps and work sites — kept by the pilots" onclick="S.pilot ? locScreen() : toast('Sign in first', true)">📍 Locations</button>
   <a class="pill hbtn" id="help" href="help.html" title="Training videos and help" style="text-decoration:none">❓ Help</a>
   <button class="pill hbtn" id="rfr" title="Get the latest from Boreal MX, send what is waiting, and load a new version of the app">↻ Refresh</button>
   <span class="pill" id="net"><i></i><span>…</span></span>
@@ -320,7 +321,7 @@ async function pullStatus() { if (DEMO || !navigator.onLine || !S.pilot) return 
     else if (r.status === 'returned' && !o.x.returned) { o.x.returned = { reason: r.reason || '', at: nowIso() }; ch = true; }
     else if (r.status === 'new' && o.x.returned) { delete o.x.returned; ch = true; } }
   if (ch) save(); return ch; }
-async function pullAll() { const a = await pullFeed(), b = await pullStatus(); if ((a || b) && S.pilot && !document.querySelector('.modal')) render(); }
+async function pullAll() { const a = await pullFeed(), b = await pullStatus(); pullLocs(); if ((a || b) && S.pilot && !document.querySelector('.modal')) render(); }
 async function checkPilot(id, pw) {
   let acct = null;
   if (DEMO) { acct = (S.feed.pilots || []).find(p => String(p.id) === id); if (!acct || acct.active === false) throw new Error('Unknown or inactive pilot ID'); if (pw !== DEMO_PW) throw new Error('Wrong password'); }
@@ -570,7 +571,50 @@ function pdfPick(ac) {
 
 /* ---------- locations: Operations' list from Boreal MX + the ones typed on this iPad ---------- */
 const locFind = c => { c = String(c || '').trim().toUpperCase(); return c ? locList().find(l => { const k = l.code.toUpperCase(); return k === c || (k.length === 4 && k[0] === 'C' && k.slice(1) === c) || l.name.toUpperCase() === c; }) : null; };   // YMM finds CYMM
-function locList() { const ops = S.feed.locations || [], seen = new Set(ops.map(l => l.code.toUpperCase()));
+// the shared list (table jl_locations) as last read on this iPad — newer than the copy in the feed
+function locShared() { const t = LS.get('locT', null); const feed = (S.feed.locations || []).map(l => Object.assign({}, l));
+  if (!t || !Array.isArray(t.rows)) return feed; const by = new Map(feed.map(l => [l.code.toUpperCase(), l]));
+  t.rows.forEach(r => { const k = String(r.code || '').toUpperCase(); if (!k) return; if (r.deleted) by.delete(k); else by.set(k, { code: r.code, name: r.name || '', kind: r.kind || '', lat: r.lat ?? '', lon: r.lon ?? '' }); });
+  return [...by.values()].sort((a, b) => a.code.localeCompare(b.code)); }
+async function pullLocs() { if (DEMO || !navigator.onLine) return false; try { const rows = await rest('jl_locations?select=code,name,kind,lat,lon,deleted,updated_by,updated_at&order=code'); if (Array.isArray(rows)) { LS.set('locT', { at: new Date().toISOString(), rows }); return true; } } catch (e) { } return false; }
+async function saveLoc(rec) { if (DEMO) { const t = LS.get('locT', { rows: [] }); t.rows = (t.rows || []).filter(r => r.code !== rec.code).concat([rec]); LS.set('locT', t); return; }
+  if (!navigator.onLine) throw new Error('Needs a connection — try again when the iPad is online');
+  await rest('jl_locations', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([Object.assign({ updated_by: (S.pilot && S.pilot.name) || '', updated_at: new Date().toISOString() }, rec)]) });
+  const t = LS.get('locT', { rows: [] }); t.rows = (t.rows || []).filter(r => r.code !== rec.code).concat([rec]); LS.set('locT', t); }
+// 📍 the Locations screen: everyone sees the same list; any pilot can add, correct or remove a location (needs a connection)
+async function locScreen() {
+  const kinds = ['Airport', 'Heliport', 'Camp', 'Work site', 'Fuel cache', 'Point'];
+  let q = '';
+  const close = modal(`<h2>📍 Locations</h2><div class="small muted" style="margin:-4px 0 8px">Airports, heliports, camps and work sites used on the log lines — shared by every iPad.</div>
+    <div class="bar"><input type="search" id="lcQ" placeholder="Search code or name…" style="flex:1;min-width:200px"><button class="btn pri" id="lcAdd">＋ Add location</button></div>
+    <div id="lcMine"></div><div id="lcL" style="max-height:52vh;overflow:auto;margin-top:8px"></div>
+    <div class="bar" style="margin-top:12px"><span class="small muted" id="lcAt"></span><div class="sp"></div><button class="btn" data-x>Close</button></div>`, (b, cl) => {
+    $('[data-x]', b).onclick = cl;
+    const draw = () => { const L = locShared(), Q = q.toUpperCase(); const rows = L.filter(l => !Q || (l.code + ' ' + l.name + ' ' + l.kind).toUpperCase().includes(Q));
+      $('#lcL', b).innerHTML = rows.length ? `<table class="fc"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th></th></tr></thead><tbody>${rows.map(l => `<tr class="pick" data-lc="${esc(l.code)}"><td><b>${esc(l.code)}</b></td><td>${esc(l.name)}</td><td>${esc(l.kind || '')}</td><td style="text-align:right"><span class="small muted">Edit ›</span></td></tr>`).join('')}</tbody></table>` : '<div class="small muted" style="padding:10px">No location matches.</div>';
+      const seen = new Set(L.map(l => l.code.toUpperCase())), mine = LS.get('locs', []).filter(c => !seen.has(String(c).toUpperCase()));
+      $('#lcMine', b).innerHTML = mine.length ? `<div class="warnbox" style="margin-top:8px"><b>Typed on this iPad, not on the list yet:</b> ${mine.map(c => `<button class="btn sm" data-lcn="${esc(c)}" style="margin:2px">＋ ${esc(c)}</button>`).join('')}</div>` : '';
+      const t = LS.get('locT', null); $('#lcAt', b).textContent = `${L.length} locations` + (t && t.at ? ' · list read ' + new Date(t.at).toLocaleString() : ''); };
+    const edit = (l0, code0) => { const l = l0 || { code: code0 || '', name: '', kind: '', lat: '', lon: '' };
+      modal(`<h2>${l0 ? 'Edit ' + esc(l0.code) : 'Add a location'}</h2><div class="grid g2">${fld('Code (e.g. CYMM, CAMP 42)', 'code', l.code, { ro: !!l0 })}${fld('Name', 'name', l.name)}</div>
+        <label class="f">Kind<select data-k="kind"><option value=""></option>${kinds.map(k => `<option ${l.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+        <div class="grid g2">${nfld('Latitude (optional)', 'lat', l.lat ?? '', { inputmode: 'text' })}${nfld('Longitude (optional)', 'lon', l.lon ?? '', { inputmode: 'text' })}</div>
+        <div class="bar" style="margin-top:14px">${l0 ? '<button class="btn danger" data-del>Remove</button>' : ''}<div class="sp"></div><button class="btn" data-x>Cancel</button><button class="btn pri" data-ok>Save</button></div>`, (m, c2) => {
+        $('[data-x]', m).onclick = c2;
+        const v = k => (($(`[data-k="${k}"]`, m) || {}).value || '').trim();
+        const num = x => x === '' || isNaN(+x) ? null : +x;
+        $('[data-del]', m) && ($('[data-del]', m).onclick = async () => { if (!await confirmBox(`Remove ${l0.code} from the list on every iPad?`, 'Remove')) return; try { await saveLoc({ code: l0.code, name: l0.name || '', kind: l0.kind || '', deleted: true }); c2(); draw(); toast(l0.code + ' removed'); } catch (e) { toast(e.message, true); } });
+        $('[data-ok]', m).onclick = async () => { const code = (l0 ? l0.code : v('code')).toUpperCase(); if (!code) return toast('Enter the code', true); if (!v('name')) return toast('Enter the name', true);
+          if (!l0 && locShared().some(x => x.code.toUpperCase() === code)) return toast(code + ' is already on the list', true);
+          const btn = $('[data-ok]', m); btn.disabled = true; try { await saveLoc({ code, name: v('name'), kind: v('kind'), lat: num(v('lat')), lon: num(v('lon')), deleted: false }); LS.set('locs', LS.get('locs', []).filter(c => String(c).toUpperCase() !== code)); c2(); draw(); toast(code + ' saved — on every iPad'); } catch (e) { btn.disabled = false; toast(e.message, true); } };
+      }); };
+    b.addEventListener('click', e => { const r = e.target.closest('[data-lc]'); if (r) return edit(locShared().find(l => l.code === r.dataset.lc)); const n = e.target.closest('[data-lcn]'); if (n) return edit(null, n.dataset.lcn); });
+    $('#lcAdd', b).onclick = () => edit(null);
+    $('#lcQ', b).oninput = e => { q = e.target.value.trim(); draw(); };
+    draw(); pullLocs().then(ok => { if (ok && document.body.contains(b)) draw(); });
+  });
+}
+function locList() { const ops = locShared(), seen = new Set(ops.map(l => l.code.toUpperCase()));
   const mine = LS.get('locs', []).filter(c => !seen.has(c)).map(c => ({ code: c, name: 'Typed on this iPad', kind: '' }));
   return ops.concat(mine); }
 function locRemember(...cs) { const mine = LS.get('locs', []); cs.forEach(c => { c = String(c || '').trim().toUpperCase(); if (c && !locFind(c) && !mine.includes(c)) mine.unshift(c); }); LS.set('locs', mine.slice(0, 40)); }
@@ -1306,7 +1350,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v63';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v64';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
