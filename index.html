@@ -321,7 +321,12 @@ async function pullStatus() { if (DEMO || !navigator.onLine || !S.pilot) return 
     else if (r.status === 'returned' && !o.x.returned) { o.x.returned = { reason: r.reason || '', at: nowIso() }; ch = true; }
     else if (r.status === 'new' && o.x.returned) { delete o.x.returned; ch = true; } }
   if (ch) save(); return ch; }
-async function pullAll() { const a = await pullFeed(), b = await pullStatus(); pullLocs(); if ((a || b) && S.pilot && !document.querySelector('.modal')) render(); }
+// the journey log from the office: checked every minute — when maintenance publishes new records (a posted entry, a logbook entry) the book follows
+async function recFresh() { const ac = acOf(S.acId); if (DEMO || !ac || !navigator.onLine || REC.busy || REC.acId !== ac.id || !REC.data) return false;
+  try { const h = await rest(`jl_records?select=updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`); const at = h && h[0] && h[0].updated_at; if (!at || at === REC.at) { REC.t = Date.now(); return false; }
+    const rows = await rest(`jl_records?select=data,updated_at&ac_id=eq.${encodeURIComponent(ac.id)}`); const r = rows && rows[0]; if (!r || REC.acId !== ac.id) return false;
+    REC.data = r.data; REC.at = r.updated_at; REC.t = Date.now(); REC.err = ''; if (r.data && r.data.wbChart) wbKeep(ac.id, r.data.wbChart); return true; } catch (e) { return false; } }
+async function pullAll() { const a = await pullFeed(), b = await pullStatus(); pullLocs(); const c = S.pilot ? await recFresh() : false; if ((a || b || c) && S.pilot && !document.querySelector('.modal')) render(); }
 async function checkPilot(id, pw) {
   let acct = null;
   if (DEMO) { acct = (S.feed.pilots || []).find(p => String(p.id) === id); if (!acct || acct.active === false) throw new Error('Unknown or inactive pilot ID'); if (pw !== DEMO_PW) throw new Error('Wrong password'); }
@@ -1351,7 +1356,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v65';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v66';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
