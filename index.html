@@ -101,7 +101,7 @@ table.log td.l{text-align:left}
 table.log tr.bf td{background:#f7f8fa;font-weight:700}
 table.log tr.sub td{border-top:1px dashed #c3ccd5}
 table.log .eng-l{font-size:10px;color:var(--mut);font-weight:700}
-table.log tr.pick{cursor:pointer}#lcL tr.pick{cursor:pointer}#lcL tr.pick:hover td{background:var(--sel)}table.log tr.pick:hover td{background:var(--sel)}
+.span2{grid-column:span 2}#recHead{position:sticky;top:calc(var(--hdr,56px) + var(--nav,60px));z-index:3;background:var(--bg);margin:0 -14px 10px;padding:8px 14px 2px;box-shadow:0 6px 8px -6px rgba(10,20,40,.18)}.wbcell{display:flex;gap:10px;align-items:flex-end}.wbcell>label{flex:0 1 50%}.wbcell [data-wbc]{margin:0!important;flex:1;align-self:stretch;max-height:48px;margin-top:auto!important}table.log tr.pick{cursor:pointer}#lcL tr.pick{cursor:pointer}#lcL tr.pick:hover td{background:var(--sel)}table.log tr.pick:hover td{background:var(--sel)}
 .sigimg{height:26px;max-width:120px;vertical-align:middle}
 .sigpad{border:2px dashed #9aa6b2;border-radius:10px;background:#fff;touch-action:none;width:100%;height:180px;display:block}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -418,7 +418,8 @@ function render() {
     $('#pdf').onclick = () => allPdf(ac).catch(e => toast('PDF: ' + e.message, true)); $('#wbc').onclick = () => wbChart(ac); }
   $$('#tabs [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); scrollTo(0, 0); });
   $('#acSel') && ($('#acSel').onchange = e => { if (e.target.value === '__list') { S.tab = 'ac'; render(); return; } S.acId = e.target.value; if (S.tab === 'ac') S.tab = 'log'; save(); render(); });
-  document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
+  document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px'); document.documentElement.style.setProperty('--nav', (($('#tabs') || {}).offsetHeight || 0) + 'px');
+  if (S.tab !== 'log') REC.openKey = '';   // the journey log opens on its last page again next time
   if (S.tab === 'rec') S.tab = 'log';
   ({ ac: renderAircraft, log: renderJournal, fc: renderForecast, out: renderOutbox })[S.tab](); try { trainNag(); } catch (e) { }
 }
@@ -652,7 +653,7 @@ function lineForm(ac, pg, L0) {
     <div class="tot" id="ttafTot" style="font-size:14px;margin-top:6px"></div>
     <h3 style="margin-top:14px">Cycles${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
     <div class="grid ${twin ? 'g2' : ''}">${P.map(engBox).join('')}</div>
-    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}<div>${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}${!locked && !L.sig && mWb && String(L.wb || '').trim() !== mWb ? `<div class="small" id="wbHint" style="color:var(--warn);margin-top:4px">Today's AWC / config entry: <b>${esc(mWb)}</b> <button class="btn sm" id="wbUse" type="button">Use ${esc(mWb)}</button></div>` : ''}</div>${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
+    <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}<div class="span2"><div class="wbcell">${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}</div>${!locked && !L.sig && mWb && String(L.wb || '').trim() !== mWb ? `<div class="small" id="wbHint" style="color:var(--warn);margin-top:4px">Today's AWC / config entry: <b>${esc(mWb)}</b> <button class="btn sm" id="wbUse" type="button">Use ${esc(mWb)}</button></div>` : ''}</div>${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
     ${L.note ? `<div class="small muted" style="margin-top:8px">Note: ${esc(L.note)}</div>` : ''}
     <div id="lwarn" style="margin-top:10px"></div>
@@ -1157,14 +1158,18 @@ function renderRecords() {
   if (REC.acId !== ac.id) { REC.data = null; REC.err = ''; loadRecords(ac, true); return; }
   const W = REC.q.toLowerCase().split(/\s+/).filter(Boolean), F = REC.f === 'lb' ? 'mx' : REC.f === 'jl' ? 'pilot' : 'all', bk = REC.data ? recBook(ac, REC.data, W, F) : { html: [], docs: {} };
   const home = LS.get('home', null), mine = jlMine(ac);
+  const se = document.scrollingElement || document.documentElement, y0 = se.scrollTop, atBot = se.scrollHeight - y0 - window.innerHeight < 80;
   $('#main').innerHTML = `${home && ac.id !== home && acOf(home) ? `<div class="warnbox" style="margin-bottom:10px">✈ You are logging for <b>${esc(ac.reg)}</b> — this iPad is assigned to <b>${esc(acOf(home).reg)}</b>. <button class="btn sm" id="backHome">Back to ${esc(acOf(home).reg)}</button></div>` : ''}
     ${(ac.defects || []).length ? `<div class="warnbox" style="margin-bottom:10px"><b>Open defects on this aircraft:</b><br>${ac.defects.map(d => `${esc(d.no)} · ${esc(fD(d.date))} — ${esc(d.desc)}`).join('<br>')}</div>` : ''}
-    <div class="bar" style="margin-bottom:8px"><h1 style="margin:0">📒 Journey Log — ${esc(ac.reg)}</h1><div class="sp"></div><span class="small muted">${REC.at ? 'From the office · ' + esc(fDT(REC.at)) : ''}</span><button class="btn" id="recR">↻ Reload</button></div>
+    <div id="recHead"><div class="bar" style="margin-bottom:8px"><h1 style="margin:0">📒 Journey Log — ${esc(ac.reg)}</h1><div class="sp"></div><span class="small muted">${REC.at ? 'From the office · ' + esc(fDT(REC.at)) : ''}</span><button class="btn" id="recR">↻ Reload</button></div>
     <div class="small muted" style="margin:-4px 0 10px">The journey log kept in Boreal MX, page by page: flights, pilot entries and the maintenance entries with their documents. “Waiting” means the office has not posted it yet.</div>
-    ${mine.length ? `<div class="card" style="border-left:4px solid #d97706"><h2 style="margin-top:0">On this iPad — not in the journey log yet</h2><div class="small muted" style="margin-bottom:6px">Drafts, entries waiting to send, entries the office has not received yet, and entries sent back. Tap one to open it.</div>${mine.map((o, i) => `<div class="bar" style="padding:8px 0;border-top:1px solid var(--line);${o.kind === 'line' || o.kind === 'defect' ? 'cursor:pointer' : ''}" data-mine="${i}"><span>${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span></div>`).join('')}</div>` : ''}
     <div class="bar" style="margin-bottom:10px"><input type="search" id="recQ" placeholder="🔍 Search — date, WR, part, words…" value="${esc(REC.q)}" style="flex:1;min-width:220px;font-size:17px;padding:10px">
-      ${[['all', 'All'], ['lb', 'Maintenance only'], ['jl', 'Pilot entries only']].map(([k, l]) => `<button class="btn ${REC.f === k ? 'pri' : ''}" data-rf="${k}">${l}</button>`).join('')}</div>
+      ${[['all', 'All'], ['lb', 'Maintenance only'], ['jl', 'Pilot entries only']].map(([k, l]) => `<button class="btn ${REC.f === k ? 'pri' : ''}" data-rf="${k}">${l}</button>`).join('')}</div></div>
+    ${mine.length ? `<div class="card" style="border-left:4px solid #d97706"><h2 style="margin-top:0">On this iPad — not in the journey log yet</h2><div class="small muted" style="margin-bottom:6px">Drafts, entries waiting to send, entries the office has not received yet, and entries sent back. Tap one to open it.</div>${mine.map((o, i) => `<div class="bar" style="padding:8px 0;border-top:1px solid var(--line);${o.kind === 'line' || o.kind === 'defect' ? 'cursor:pointer' : ''}" data-mine="${i}"><span>${esc(itemTxt(o))}</span><div class="sp"></div><span class="tag ${lineStatus(o.x)}">${ST_TXT[lineStatus(o.x)]}</span></div>`).join('')}</div>` : ''}
     ${REC.busy && !REC.data ? '<div class="card muted">Loading the journey log…</div>' : REC.err && !(REC.data && ((REC.data.jl || []).length || (REC.data.lb || []).length)) ? `<div class="card">${esc(REC.err)}</div>` : bk.html.join('') || '<div class="card muted">Nothing matches.</div>'}`;
+  { const key = ac.id + (REC.data ? ':d' : ''), bot = () => { se.scrollTop = se.scrollHeight; };
+    if (REC.data && REC.openKey !== key) { REC.openKey = key; bot(); requestAnimationFrame(bot); setTimeout(bot, 250); }   // opens on the last page, last entry — scroll up for the earlier pages
+    else if (REC.data && atBot && !REC.q) { bot(); requestAnimationFrame(bot); } else se.scrollTop = y0; }
   $('#recR').onclick = () => loadRecords(ac, true);
   $('#backHome') && ($('#backHome').onclick = () => { S.acId = home; save(); render(); });
   $$('[data-mine]').forEach(r => r.onclick = () => { const o = mine[+r.dataset.mine]; if (o.kind === 'line') lineForm(ac, o.pg, o.x); else if (o.kind === 'defect') defectForm(ac, o.pg, o.x); });
@@ -1356,7 +1361,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v66';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v67';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
