@@ -211,7 +211,10 @@ const acOf = id => (S.feed.aircraft || []).find(a => a.id === id);
 const isTwin = ac => (ac.engines || []).length > 1;
 // ✈ airplane (Boreal: aircraft Type = Fixed Wing): no NG/NP cycle columns, and the sling columns become OXYGEN (hours)
 const isFw = ac => !!(ac && ac.fw);
-const CY = (ac, h) => isFw(ac) ? '' : h, cyA = (ac, a) => isFw(ac) ? [] : a;
+// one cycle column only (piston helicopter: ENG. STARTS, no NP): keep the first half of the NG / NP cells
+const isCyc1 = ac => !!(ac && ac.cyc1 && !isFw(ac)), cycN = ac => isFw(ac) ? 0 : isCyc1(ac) ? 2 : 4;
+const cells = h => h.match(/<t([dh])\b[^>]*>[\s\S]*?<\/t\1>/g) || [];
+const CY = (ac, h) => isFw(ac) ? '' : isCyc1(ac) ? (c => c.slice(0, c.length / 2).join(''))(cells(h)) : h, cyA = (ac, a) => isFw(ac) ? [] : isCyc1(ac) ? a.slice(0, a.length / 2) : a;
 const slotH = ac => isFw(ac) ? 'OXYGEN (h)' : 'SLINGS', fS = (ac, v) => isFw(ac) ? fH(v) : fC(v);
 const engPositions = ac => isTwin(ac) ? ac.engines.map(e => e.pos) : [0];
 
@@ -529,7 +532,7 @@ function roomFor(ac) { const pg = curPage(ac); if (pg.lines.length < LINES_PER_P
   pg.bf = liveBf(pg, ac) || pg.bf; pg.closed = nowIso(); save(); return curPage(ac); }
 function prevFlightRows(ac, twin, P, E, pg) {
   const F = refFlights(ac, pg); if (!F.length) return '';
-  const rowspan = twin ? ` rowspan="${P.length}"` : '', cols = (twin ? 21 : 20) - (ac.crd ? 0 : 1) - (isFw(ac) ? 4 : 0);
+  const rowspan = twin ? ` rowspan="${P.length}"` : '', cols = (twin ? 21 : 20) - (ac.crd ? 0 : 1) - (4 - cycN(ac));
   return `<tr class="ref-h"><td colspan="${cols}">PREVIOUS TWO FLIGHT ENTRIES</td></tr>` + F.map(f => P.map((p, i) => { const k = p || 1, d = (f.e || {})[k] || {}, ft = f.route ?? String(f.remark || '').split(',')[0], tv = v => v === '' || v == null ? '' : fC(v);
     return `<tr class="ref ${i ? 'sub' : ''}">${i ? '' : `<td${rowspan} style="white-space:nowrap">${esc(fD(f.date))}</td><td class="l"${rowspan}>${esc(ft)}</td><td class="l"${rowspan}>${esc(f.crew ?? f.by ?? '')}</td><td${rowspan}>${esc(f.up || '')}</td><td${rowspan}>${esc(f.down || '')}</td><td${rowspan}>${has(f.flight) ? fH2(f.flight) : ''}</td><td${rowspan}>${fH(f.air)}</td><td${rowspan}><b>${fH(f.ttaf)}</b></td>`}${twin ? `<td class="eng-l">${esc((E.find(x => x.pos === p) || {}).label)}</td>` : ''}${CY(ac, `<td>${num(d.ng) ? fC(d.ng) : ''}</td><td>${tv(d.ngT)}</td><td>${num(d.np) ? fC(d.np) : ''}</td><td>${tv(d.npT)}</td>`)}${i ? '' : `<td${rowspan}>${num(f.land) ? fC(f.land) : ''}</td><td${rowspan}>${tv(f.landT)}</td><td${rowspan}>${num(f.sling) ? fS(ac, f.sling) : ''}</td><td${rowspan}>${f.slingT === '' || f.slingT == null ? '' : fS(ac, f.slingT)}</td><td${rowspan}>${esc(f.wb || '')}</td>${ac.crd ? `<td${rowspan}>${esc(f.crd || '')}</td>` : ''}<td${rowspan} class="small">${esc(f.by || '')}${f.licence ? ' · ' + esc(f.licence) : ''}</td><td class="stc"${rowspan}></td>`}</tr>`; }).join('')).join('');
 }
@@ -642,8 +645,9 @@ function lineForm(ac, pg, L0) {
   const mWb = lastTaskWb(ac); if (!locked && !L.sig && !String(L.wb || '').trim() && mWb) L.wb = mWb;
   const engBox = p => { const k = p || 1, e = ac.engines.find(x => x.pos === p) || ac.engines[0], d = L.e[k] || {};
     return `<div class="eng"><div class="h">${twin ? `Engine #${k} — ${esc(e.label)}` : 'Engine'} <span class="muted" style="font-weight:500;text-transform:none">S/N ${esc(e.sn)}</span></div>
-      <div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked })}${nfld(`${esc(e.npName)} for the day`, `np${k}`, d.np, { ro: locked })}</div>
-      <div class="grid g2"><div class="tot" data-tot="ng${k}"></div><div class="tot" data-tot="np${k}"></div></div></div>`; };
+      ${isCyc1(ac) ? `<div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked, inputmode: 'numeric' })}<div></div></div>
+      <div class="grid g2"><div class="tot" data-tot="ng${k}"></div><div></div></div></div>` : `<div class="grid g2">${nfld(`${esc(e.ngName)} for the day`, `ng${k}`, d.ng, { ro: locked })}${nfld(`${esc(e.npName)} for the day`, `np${k}`, d.np, { ro: locked })}</div>
+      <div class="grid g2"><div class="tot" data-tot="ng${k}"></div><div class="tot" data-tot="np${k}"></div></div></div>`}`; };
   modal(`<div class="bar"><h2 style="margin:0">${L0 ? 'Log line' : 'New log line'} — ${esc(ac.reg)}</h2><div class="sp"></div>${L0 ? `<span class="tag ${lineStatus(L0)}">${ST_TXT[lineStatus(L0)]}</span>` : ''}</div>
     ${L0 && L0.returned ? `<div class="warnbox" style="margin-top:8px"><b>Returned by the office:</b> ${esc(L0.returned.reason)}</div>` : ''}
     ${locked ? '<div class="okbox" style="margin-top:8px">Sent to the office — it can no longer be changed here. Ask maintenance if a correction is needed.</div>' : ''}
@@ -655,7 +659,7 @@ function lineForm(ac, pg, L0) {
     <h3 style="margin-top:14px">Record of time</h3>
     <div class="grid g4">${fld('Up time (HH:MM)', 'up', fmtHM(L.up), { inputmode: 'numeric', ph: '10:00', ro: locked })}${fld('Down time (HH:MM)', 'down', fmtHM(L.down), { inputmode: 'numeric', ph: '10:24', ro: locked })}${fld('Flight time (auto)', 'flight', has(L.flight) ? fH2(L.flight) : '', { ph: '0.00', ro: true })}${nfld('Air time', 'air', L.air, { ph: '0.0', ro: locked })}</div>
     <div class="tot" id="ttafTot" style="font-size:14px;margin-top:6px"></div>
-    ${CY(ac, `<h3 style="margin-top:14px">Cycles${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
+    ${isFw(ac) ? '' : (h => h)(`<h3 style="margin-top:14px">${isCyc1(ac) ? 'Engine starts' : 'Cycles'}${twin ? ' — #1 L/H engine first, #2 R/H engine second' : ''}</h3>
     <div class="grid ${twin ? 'g2' : ''}">${P.map(engBox).join('')}</div>`)}
     <div class="grid g4" style="margin-top:10px">${nfld('Landings', 'land', L.land, { inputmode: 'numeric', ro: locked })}${isFw(ac) ? nfld('Oxygen time (h)', 'sling', L.sling, { ph: '0.0', ro: locked }) : nfld('Slings', 'sling', L.sling, { inputmode: 'numeric', ro: locked })}<div class="span2"><div class="wbcell">${fld('W&amp;B Ref. #', 'wb', L.wb, { ro: locked })}</div>${!locked && !L.sig && mWb && String(L.wb || '').trim() !== mWb ? `<div class="small" id="wbHint" style="color:var(--warn);margin-top:4px">Today's AWC / config entry: <b>${esc(mWb)}</b> <button class="btn sm" id="wbUse" type="button">Use ${esc(mWb)}</button></div>` : ''}</div>${ac.crd ? fld('CRD', 'crd', L.crd, { ro: locked }) : ''}</div>
     <div class="grid g4"><div class="tot" data-tot="land"></div><div class="tot" data-tot="sling"></div></div>
@@ -672,19 +676,19 @@ function lineForm(ac, pg, L0) {
       if (!locked) $('[data-k=flight]', b).value = flightOf(v('up'), v('down'));
       $('#ttafTot', b).innerHTML = `Total air time since manufacture: ${fH(before.ttaf)} + ${fH(num(v('air')))} = <b>${fH(num(before.ttaf) + num(v('air')))}</b>`;
       if (!isFw(ac)) for (const p of P) { const k = p || 1, bb = (before.e || {})[k] || {};
-        $(`[data-tot="ng${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.ng) + num(v('ng' + k)))}</b>`; $(`[data-tot="np${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.np) + num(v('np' + k)))}</b>`; }
+        $(`[data-tot="ng${k}"]`, b).innerHTML = `Total <b>${fC(num(bb.ng) + num(v('ng' + k)))}</b>`; const tn = $(`[data-tot="np${k}"]`, b); if (tn) tn.innerHTML = `Total <b>${fC(num(bb.np) + num(v('np' + k)))}</b>`; }
       $('[data-tot=land]', b).innerHTML = `Total <b>${fC(num(before.land) + num(v('land')))}</b>`; $('[data-tot=sling]', b).innerHTML = `Total <b>${fS(ac, num(before.sling) + num(v('sling')))}</b>`;
       ['from', 'to'].forEach(k => { const c = v(k).trim(), l = locFind(c); $(`[data-loc="${k}"]`, b).innerHTML = !c ? '' : l ? esc(l.name) : '<span style="color:var(--warn)">Not on the Operations list — sent as typed</span>'; });
       const w = []; const u = hhmm(v('up')), dn = hhmm(v('down'));
       if (has(v('flight')) && has(v('air')) && num(v('air')) > num(v('flight'))) w.push('Air time is more than the flight time.');
       if ((v('up').trim() && u == null) || (v('down').trim() && dn == null)) w.push('Times are HH:MM — e.g. 10:45 or 08:25.');
       if (num(v('air')) > 0 && !has(v('land'))) w.push('No landings entered.');
-      if (!isFw(ac)) for (const p of P) { const k = p || 1; if (num(v('air')) > 0 && !has(v('ng' + k))) w.push(`No ${twin ? `#${k} ` : ''}NG cycles entered.`); }
+      if (!isFw(ac)) for (const p of P) { const k = p || 1; if (num(v('air')) > 0 && !has(v('ng' + k))) w.push(isCyc1(ac) ? 'No engine starts entered.' : `No ${twin ? `#${k} ` : ''}NG cycles entered.`); }
       $('#lwarn', b).innerHTML = w.length ? `<div class="warnbox">⚠ ${w.join('<br>⚠ ')}</div>` : '';
     };
     b.addEventListener('input', upd); upd();
     const read = () => { const r = Object.assign(L, { date: v('date'), from: v('from').trim().toUpperCase(), to: v('to').trim().toUpperCase(), crew: v('crew').trim(), up: fmtHM(v('up')), down: fmtHM(v('down')), flight: flightOf(v('up'), v('down')), air: v('air').trim(), land: v('land').trim(), sling: v('sling').trim(), wb: v('wb').trim(), crd: ac.crd ? (v('crd') || '').trim() : '', note: L.note || '', e: {} });
-      if (!isFw(ac)) for (const p of P) { const k = p || 1; r.e[k] = { ng: v('ng' + k).trim(), np: v('np' + k).trim() }; } return r; };
+      if (!isFw(ac)) for (const p of P) { const k = p || 1; r.e[k] = { ng: (v('ng' + k) || '').trim(), np: (v('np' + k) || '').trim() }; } return r; };
     const check = r => { if (!r.date) return 'Enter the date'; if ((r.up && hhmm(r.up) == null) || (r.down && hhmm(r.down) == null)) return 'Up and down times are HH:MM — e.g. 10:45'; if (r.date > today()) return "The date can't be in the future"; if (!has(r.air)) return 'Enter the air time'; if (num(r.air) < 0 || num(r.air) > 24) return 'Air time must be between 0 and 24'; if (has(r.flight) && num(r.flight) < num(r.air)) return 'Flight time is less than the air time';
       if ([r.land, r.sling, ...Object.values(r.e).flatMap(x => [x.ng, x.np])].some(x => has(x) && num(x) < 0)) return isFw(ac) ? 'Landings and oxygen time cannot be negative' : 'Cycles cannot be negative'; if (isFw(ac) && num(r.sling) > num(r.flight || r.air) + 0.05) return 'Oxygen time is more than the flight time'; return null; };
     const store = r => { locRemember(r.from, r.to); if (L0) { delete r.returned; pg.lines[idx] = r; } else pg.lines.push(r); save(); };
@@ -905,7 +909,7 @@ async function pagePdf(pg, ac, ctx) {
   const title = (t, y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text(t, M, y); doc.setTextColor(0); doc.setFont('helvetica', 'normal'); };
   if (ctx && ctx.more) doc.addPage(); const sheet0 = doc.getNumberOfPages();   // this logbook page starts on a new sheet
   // 1. the lines
-  const cols = 18 + (twin ? 1 : 0) + (ac.crd ? 1 : 0) - (isFw(ac) ? 4 : 0), rs = twin ? P.length : 1;
+  const cols = 18 + (twin ? 1 : 0) + (ac.crd ? 1 : 0) - (4 - cycN(ac)), rs = twin ? P.length : 1;
   const H1 = [{ content: 'DATE', rowSpan: 2 }, { content: 'DEPARTURE /\nDESTINATION', rowSpan: 2 }, { content: 'CREW', rowSpan: 2 }, { content: 'UP\nTIME', rowSpan: 2 }, { content: 'DOWN\nTIME', rowSpan: 2 }, { content: 'FLIGHT\nTIME', rowSpan: 2 }, { content: 'AIR\nTIME', rowSpan: 2 }, { content: 'TOTAL AIR TIME\nSINCE MFR', rowSpan: 2 },
     ...(twin ? [{ content: 'ENG', rowSpan: 2 }] : []), ...cyA(ac, [{ content: ngH, colSpan: 2 }, { content: npH, colSpan: 2 }]), { content: 'LANDINGS', colSpan: 2 }, { content: slotH(ac), colSpan: 2 }, { content: 'W&B\nREF. #', rowSpan: 2 }, ...(ac.crd ? [{ content: 'CRD', rowSpan: 2 }] : []), { content: 'SIGNATURE / LICENCE', rowSpan: 2 }];
   const H2 = [...cyA(ac, ['DAY', 'TOTAL', 'DAY', 'TOTAL']), 'DAY', 'TOTAL', 'DAY', 'TOTAL'];
@@ -1064,7 +1068,7 @@ function recPages(ac, D, W) {
     const body = L.map(r => { const d = r.data || {}, t = r.tt || {}, eg = p => (d.engines || []).find(x => (x.pos || 0) === (p || 0)) || (d.engines || [])[0] || {}, et = p => (t.e || []).find(x => (x.pos || 0) === (p || 0)) || {};
       return E.map((g, i) => `<tr class="${i ? 'sub' : ''}">${i ? '' : `<td${rs} style="white-space:nowrap">${esc(fD(r.date))}</td><td class="l"${rs}>${esc([d.from, d.to].filter(Boolean).join(' – '))}${d.note ? `<div class="small muted">Note: ${esc(d.note)}</div>` : ''}</td><td class="l"${rs}>${esc(d.crew || '')}</td><td${rs}>${esc(d.up || '')}</td><td${rs}>${esc(d.down || '')}</td><td${rs}>${has(d.flight) ? fH2(d.flight) : ''}</td><td${rs}>${has(d.air) ? fH(d.air) : ''}</td><td${rs}><b>${r.ttaf != null ? fH(r.ttaf) : ''}</b></td>`}${twin ? `<td class="eng-l">${esc(g.label)}</td>` : ''}${CY(ac, `<td>${tv(eg(g.pos).ng)}</td><td>${tv(et(g.pos).ng)}</td><td>${tv(eg(g.pos).np)}</td><td>${tv(et(g.pos).np)}</td>`)}${i ? '' : `<td${rs}>${tv(d.land)}</td><td${rs}>${tv(t.land)}</td><td${rs}>${isFw(ac) ? (has(d.sling) && num(d.sling) ? fH(d.sling) : '') : tv(d.sling)}</td><td${rs}>${isFw(ac) ? (has(t.sling) ? fH(t.sling) : '') : tv(t.sling)}</td><td${rs}>${esc(d.wb || '')}</td>${crd ? `<td${rs}>${esc(d.crd || '')}</td>` : ''}<td${rs} class="sigc">${stamp(d, r)}<div>${st(r)}</div></td>`}</tr>`).join(''); }).join('');
     const sum = k => L.reduce((s, r) => s + num((r.data || {})[k]), 0), lastT = [...L].reverse().find(r => r.ttaf != null);
-    const tot = L.length ? `<tr class="bf"><td colspan="5" style="text-align:right">PAGE TOTAL →</td><td>${fH2(sum('flight'))}</td><td>${fH(sum('air'))}</td><td>${lastT ? fH(lastT.ttaf) : ''}</td><td colspan="${8 + (twin ? 1 : 0) + 2 + (crd ? 1 : 0) - (isFw(ac) ? 4 : 0)}"></td></tr>` : '';
+    const tot = L.length ? `<tr class="bf"><td colspan="5" style="text-align:right">PAGE TOTAL →</td><td>${fH2(sum('flight'))}</td><td>${fH(sum('air'))}</td><td>${lastT ? fH(lastT.ttaf) : ''}</td><td colspan="${8 + (twin ? 1 : 0) + 2 + (crd ? 1 : 0) - (4 - cycN(ac))}"></td></tr>` : '';
     const entT = N.length ? `<h3 class="rph">AWC / Inspections / Configuration Change / Defects</h3><table class="fc ents"><colgroup><col style="width:92px"><col style="width:70px"><col style="width:30%"><col><col style="width:64px"><col style="width:170px"></colgroup><thead><tr><th>Date</th><th>Ref</th><th>Entry — to be done / checked</th><th>Action taken</th><th>Cert. code</th><th>Signature</th></tr></thead><tbody>${N.map(r => { const d = r.data || {}, ty = r.kind === 'task' ? 'Pilot task' : (ENT_T[d.type || 'defect'] || 'Entry');
       return `<tr><td>${esc(fD(d.date || r.date))}</td><td>${esc(d.ref || '')}</td><td>${(d.type || r.kind) !== 'defect' ? `<span class="why">${esc(ty.split(' ')[0])}</span><br>` : ''}${esc(r.kind === 'task' ? d.name || '' : d.desc || '')}${d.wb ? `<div class="small muted">W&amp;B Ref. # ${esc(d.wb)}</div>` : ''}</td><td>${esc(r.kind === 'task' ? `Done at ${d.hrs || ''} h${d.remark ? ' — ' + d.remark : ''}` : d.action || '')}</td><td><b>${esc(d.cert || '')}</b></td><td>${stamp(d, r)} ${st(r)}</td></tr>`; }).join('')}</tbody></table>` : '';
     const chkT = C.length ? `<h3 class="rph">Power check / bleed valve check</h3><table class="fc ents book"><colgroup><col style="width:88px"><col style="width:92px"><col style="width:70px"><col style="width:28%"><col><col style="width:62px"><col style="width:190px"></colgroup><thead><tr><th>Date</th><th>Check</th><th>Hours</th><th>Readings</th><th colspan="3">Result</th></tr></thead><tbody>${C.map(r => { const d = r.data || {};
@@ -1112,7 +1116,7 @@ function recBook(ac, D, W, F) {
     (D.jl || []).filter(r => r.kind === 'line' && !(r.status === 'returned')).sort((a, b) => lkey(a) - lkey(b)).forEach(r => { const t = r.ttaf != null && r.ttaf !== '' ? num(r.ttaf) : prev != null ? prev + num((r.data || {}).air) : null; if (t != null) { if (!lineHrs.length) lineHrs.push({ k: -Infinity, t: t - num((r.data || {}).air) }); prev = t; lineHrs.push({ k: lkey(r), t }); } }); }
   const hrsAt = k => { let v = null; for (const x of lineHrs) if (x.k <= k) v = x.t; return v == null ? '' : fH(v); };
   const head = `<tr><th rowspan="2">DATE</th><th rowspan="2">DEPARTURE /<br>DESTINATION</th><th rowspan="2">CREW</th><th rowspan="2">UP<br>TIME</th><th rowspan="2">DOWN<br>TIME</th><th rowspan="2">FLIGHT<br>TIME</th><th rowspan="2">AIR<br>TIME</th><th rowspan="2">TOTAL AIR TIME<br>SINCE MFR</th>${twin ? '<th rowspan="2">ENG</th>' : ''}${CY(ac, `<th colspan="2">${esc(E[0].ngName || 'NG')}</th><th colspan="2">${esc(E[0].npName || 'NP')}</th>`)}<th colspan="2">LANDINGS</th><th colspan="2">${slotH(ac)}</th><th rowspan="2">W&amp;B<br>REF. #</th>${crd ? '<th rowspan="2">CRD</th>' : ''}<th rowspan="2">SIGNATURE / LICENCE</th></tr><tr>${CY(ac, '<th>DAY</th><th>TOTAL</th><th>DAY</th><th>TOTAL</th>')}<th>DAY</th><th>TOTAL</th><th>DAY</th><th>TOTAL</th></tr>`;
-  const ncol = 18 + (twin ? 1 : 0) + (crd ? 1 : 0) - (isFw(ac) ? 4 : 0), out = [];
+  const ncol = 18 + (twin ? 1 : 0) + (crd ? 1 : 0) - (4 - cycN(ac)), out = [];
   for (const pg of P) {
     const rk = r => tMs((r.data || {}).date || r.date, ((r.data || {}).sig || {}).at || r.created_at), rows = pg.rows.slice().sort((a, b) => rk(a) - rk(b));
     const lt = r => { const d = r.data || {}; return `${fD(r.date)} ${r.date} ${d.from || ''} ${d.to || ''} ${d.crew || ''} ${d.note || ''} ${(d.sig || {}).name || r.pilot || ''} ${d.wb || ''}`; };
@@ -1365,7 +1369,7 @@ function idleCheck() { const m = idleMin(); if (!S.pilot || !m) return; if (!_la
   if (left <= 0) pilotSignOut(`Signed out — not used for ${m} min. Sign in again with your pilot ID.`);
   else if (left <= 60000 && !_warned) { _warned = true; toast('Signing out in 1 minute — tap anywhere to stay signed in'); } }
 setInterval(idleCheck, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
-const APP_VER = 'v69';   // shown after ↻ Refresh; a newer version on the server reloads the app
+const APP_VER = 'v70';   // shown after ↻ Refresh; a newer version on the server reloads the app
 const within = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 async function newVersion() { try { const r = await within(fetch('index.html?v=' + Date.now(), { cache: 'no-store' }), 8000); if (!r.ok) return ''; const t = await r.text(); const m = t.match(/const APP_VER = '([^']+)'/); return m && m[1] !== APP_VER ? m[1] : ''; } catch (e) { return ''; } }
 async function refreshNow() {
